@@ -15,11 +15,12 @@ Web app instalable (PWA) optimizada para iPhone 15 Pro Max, en modo oscuro y sin
 
 | Pestaña | Funciones |
 |---|---|
-| **Hoy** | Rutina #1 — Recomposición y Rodilla Amigable. Dolor de rodilla 0–10 antes y después de entrenar, con semáforo. Series, reps, RIR y descanso. Registro de kg/reps, temporizador automático y sugerencia de progresión según los discos que tienes. |
-| **Semana** | Lun Fuerza A · Mar movilidad y caminata · Mié Fuerza B · Jue caminata · Vie Fuerza C · Sáb movilidad y cardio LISS · Dom descanso. Plan de 12 semanas con descargas. |
+| **Inicio** | Saludo con racha semanal y avisos. Tu progreso (peso, % grasa, % músculo), anillo de calorías con botón de foto, próxima sesión con *Empezar* (modo **Guiado** o **Libre**), reto semanal, accesos a grupo muscular, favoritos y **Rodilla SOS**, y botón para marcar si entrenaste en el gimnasio. |
+| **Entrena** | *Sesión*: Rutina #1 con dolor de rodilla 0–10 antes y después, series, reps, RIR, descanso, registro de kg/reps y progresión según tus discos. *Semana*: estructura y plan de 12 semanas. *Biblioteca*: ejercicios por grupo muscular y favoritos. |
+| **Modo guiado** | Pantalla completa ejercicio a ejercicio: animación, serie X de Y, kg y reps precargados, temporizador para ejercicios por tiempo, descanso automático con cuenta atrás y lista de ejercicios. Si el dolor de rodilla llega a 4/10, salta ese ejercicio. |
 | **Comidas** | Diario por foto sin horarios fijos: hora automática, etiquetas libres, estimación aproximada (API de visión o plantillas de platos), porción (*Probé ×0,25 · La mitad ×0,5 · Todo ×1 · Repetí ×2*), notas, edición/borrado y suma diaria de kcal y macros. |
-| **Progreso** | Historial de dolor de rodilla, mejores cargas, báscula (peso), cintura e índice cintura/altura. Copia de seguridad. |
-| **Guía** | Perfil y morfología, panel **Mi equipo** editable, reglas de dolor, progresión, nutrición e instalación. |
+| **Progreso** | Reto de entrenamiento con calendario (casa, gimnasio, comidas, días del reto), semanas cumplidas, racha y compartir. Dolor de rodilla por sesión, mejores cargas, báscula (peso, % grasa, % músculo, cintura) con gráfico. |
+| **Más** | Perfil (nombre local), apariencia **clara con acento naranja** u oscura, perfil y morfología, panel **Mi equipo**, reglas de dolor, progresión, nutrición e instalación. |
 
 Cada ejercicio tiene un botón que abre la **búsqueda en YouTube** (técnica/fisioterapia) y una **animación SVG paso a paso** con rango de movimiento, checklist de postura y errores comunes.
 
