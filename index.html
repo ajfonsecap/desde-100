@@ -730,6 +730,24 @@ async function askAI(q){
  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({mode:'ask',question:q,token:S.api.token||''})});
  if(!r.ok)throw new Error('HTTP '+r.status);const j=await r.json();if(j.error)throw new Error(j.error);return{answer:String(j.answer||''),prov:j.provider||''};
 }
+/* Báscula: Femmto → Salud → Atajo del iPhone → proxy → aquí */
+let scaleT=0;
+async function scaleSync(force){
+ const url=(S.api.url||'').trim();if(!url||!S.api.token)return;
+ if(!force&&Date.now()-scaleT<60000)return;scaleT=Date.now();
+ try{
+  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({mode:'scale_pull',token:S.api.token})});
+  if(!r.ok)return;const j=await r.json();if(!j.ok||!Array.isArray(j.items))return;
+  S.scale=S.scale||{};let last=null;
+  j.items.forEach(m=>{if(!m||!m.id||S.scale[m.id]||typeof m.w!=='number')return;
+   let b=S.body.find(x=>x.d===m.d&&!x.init);
+   if(!b){S.body=S.body.filter(x=>!(x.d===m.d&&x.init));b={d:m.d};S.body.push(b)}
+   b.w=m.w;if(m.fat!=null)b.fat=m.fat;if(m.lean!=null)b.lean=m.lean;if(m.bmi!=null)b.bmi=m.bmi;b.src='bascula';
+   S.scale[m.id]=Date.now();last=m});
+  if(last){save();renderHdr();if(view==='pro')renderPro();toast('Báscula: '+String(last.w).replace('.',',')+' kg'+(last.fat!=null?' · grasa '+String(last.fat).replace('.',',')+' %':'')+' importado')}
+ }catch(e){}
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')scaleSync()});
 const PLATES=[['peq','Pequeño ~20 cm'],['normal','Normal ~26 cm'],['grande','Grande ~30 cm'],['bol','Bol / tazón'],['taper','Táper'],['','No sé (que lo deduzca)']];
 async function estimateFromPhoto(dataUrl,ctx={}){
  const url=(S.api.url||'').trim();
@@ -758,7 +776,7 @@ function renderCom(){
  h+=`<div class="card" style="margin-top:12px"><h3>Pregúntale a la IA</h3><p class="mut" style="margin:4px 0 8px">Porciones sin balanza, qué pedir fuera de casa, cómo llegar a tu proteína…</p><label class="fld"><textarea id="aiq" rows="2" placeholder="Ej. ¿Cuánto arroz es una porción si no tengo balanza?"></textarea></label><button class="btn p w" id="aiask" style="margin-top:8px">Preguntar</button><div id="aians" class="mut" style="margin-top:8px;white-space:pre-wrap"></div></div>`;
  h+=`<details class="card" style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Ajustes de objetivos e IA de fotos</summary>
  <div class="grid4"><label class="fld">kcal<input inputmode="numeric" id="g_kcal" value="${g.kcal}"></label><label class="fld">Prot. g<input inputmode="numeric" id="g_p" value="${g.p}"></label><label class="fld">Carb. g<input inputmode="numeric" id="g_c" value="${g.c}"></label><label class="fld">Grasa g<input inputmode="numeric" id="g_f" value="${g.f}"></label></div>
- <p class="mut">Punto de partida: ~2.300 kcal y 150 g de proteína (déficit moderado para ~100 kg). Si en 2 semanas la báscula y la cintura no bajan, resta 150 kcal.</p>
+ <p class="mut">Punto de partida: ~2.300 kcal y 150 g de proteína (déficit moderado para ~100 kg). Si en 2 semanas el peso y el % de grasa no bajan, resta 150 kcal.</p>
  <label class="fld" style="margin-top:8px">URL de tu proxy de IA (Gemini)<input id="apiurl" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(S.api.url)}"></label>
  <label class="fld" style="margin-top:8px">Clave de la app (APP_TOKEN del proxy)<input id="apitok" type="password" autocomplete="off" placeholder="La contraseña que pusiste en el script" value="${esc(S.api.token||'')}"></label>
  <p class="mut">Se guardan solo en este teléfono. Cómo crear el proxy con tu Gemini: carpeta <b>proxy/</b> del repositorio. Sin proxy, se usan plantillas de platos.</p></details>`;
@@ -824,14 +842,13 @@ function renderPro(){
  h+=`<div class="card"><h3>Mejores cargas</h3>${be.length?'<table><tr><th>Ejercicio</th><th class="n">Kg × reps</th><th class="n">Fecha</th></tr>'+be.map(([id,b])=>`<tr><td>${esc(nm(id))}</td><td class="n">${fmt(b.w)} × ${b.r}</td><td class="n">${b.d.slice(5).split('-').reverse().join('/')}</td></tr>`).join('')+'</table>':'<p class="mut">Registra kg en las series para ver tu sobrecarga progresiva.</p>'}</div>`;
  const bd=[...S.body].sort((a,b)=>a.d<b.d?-1:1),last=bd[bd.length-1],first=bd[0];
  const dif=(a,b)=>a!=null&&b!=null?(a-b>0?'+':'')+(a-b).toFixed(1):'';
- const whtr=last?.c?(last.c/S.height).toFixed(2):'–';
- h+=`<div class="card"><h3>Báscula y medidas</h3><p>Usa tu báscula digital 1 vez por semana, mismo día, en ayunas y tras ir al baño. Mide la cintura a la altura del ombligo.</p>
- <div class="row4"><label>Peso (kg)<input id="bw" inputmode="decimal" placeholder="${last?.w??''}"></label><label>Cintura (cm)<input id="bc" inputmode="decimal" placeholder="${last?.c??''}"></label><label>% grasa (báscula)<input id="bf" inputmode="decimal" placeholder="${latest('fat')?.fat??''}"></label><label>% músculo (báscula)<input id="bm" inputmode="decimal" placeholder="${latest('mus')?.mus??''}"></label></div><button class="btn p w" id="addb" style="margin-top:8px">Añadir registro</button>
+ const fk=b=>b&&b.w!=null&&b.fat!=null?Math.round(b.w*b.fat)/100:null,lastF=latest('fat'),lastL=latest('lean'),fstF=bd.find(b=>b.fat!=null),fstL=bd.find(b=>b.lean!=null);
+ h+=`<div class="card"><h3>Báscula Femmto</h3><p>Súbete a la báscula una vez por semana, mismo día, en ayunas y tras ir al baño. ${S.api.url?'Si configuraste el Atajo, la medición llega sola al abrir la app.':'Conecta el proxy en Comidas → Ajustes para que las mediciones lleguen solas.'}</p>
+ <div class="row4" style="grid-template-columns:repeat(3,minmax(0,1fr))"><label>Peso (kg)<input id="bw" inputmode="decimal" placeholder="${last?.w??''}"></label><label>% grasa<input id="bf" inputmode="decimal" placeholder="${lastF?.fat??''}"></label><label>Masa magra (kg)<input id="bl" inputmode="decimal" placeholder="${lastL?.lean??''}"></label></div><button class="btn" id="addb" style="margin-top:8px;width:100%">Añadir a mano</button>
  ${(()=>{const ws=bd.filter(b=>b.w!=null).slice(-8);if(!ws.length)return'';const mx=Math.max(...ws.map(b=>b.w)),mn=Math.min(...ws.map(b=>b.w))-2;return `<div class="wbars" aria-label="Evolución del peso">${ws.map(b=>`<div><b>${fmt(b.w)}</b><i style="height:${Math.max(8,(b.w-mn)/(mx-mn||1)*100)}%"></i>${b.d.slice(8)}/${b.d.slice(5,7)}</div>`).join('')}</div>`})()}
- <div class="row2" style="grid-template-columns:minmax(0,1fr)"><label>Altura (cm) para el índice cintura/altura<input id="bh" inputmode="numeric" value="${S.height}"></label></div>
- <div class="stats" style="margin-top:12px"><div><b>${last?.w??'–'}</b><small>kg ${first!==last?dif(last?.w,first?.w):''}</small></div><div><b>${last?.c??'–'}</b><small>cm cintura ${first!==last?dif(last?.c,first?.c):''}</small></div><div><b>${whtr}</b><small>cintura/altura · meta &lt;0,50 (≈${Math.round(S.height*.5)} cm)</small></div></div>
- <table><tr><th>Fecha</th><th class="n">Peso</th><th class="n">Grasa</th><th class="n">Músc.</th><th class="n">Cintura</th></tr>${bd.slice(-8).reverse().map(b=>`<tr><td>${b.d.split('-').reverse().join('/')}${b.init?' <span class="mut">(inicial)</span>':''}</td><td class="n">${b.w??'–'}</td><td class="n">${b.fat!=null?b.fat+'%':'–'}</td><td class="n">${b.mus!=null?b.mus+'%':'–'}</td><td class="n">${b.c??'–'}</td></tr>`).join('')}</table>
- <p class="mut">En recomposición el peso puede bajar despacio mientras la cintura baja más rápido: fíjate sobre todo en la cintura. Haz fotos de frente, perfil y espalda cada 4 semanas con la misma luz.</p></div>`;
+ <div class="stats" style="margin-top:12px"><div><b>${last?.w??'–'}</b><small>kg peso ${first!==last?dif(last?.w,first?.w):''}</small></div><div><b>${fk(lastF)??'–'}</b><small>kg de grasa ${fstF&&fstF!==lastF?dif(fk(lastF),fk(fstF)):''}</small></div><div><b>${lastL?.lean??'–'}</b><small>kg masa magra ${fstL&&fstL!==lastL?dif(lastL?.lean,fstL?.lean):''}</small></div></div>
+ <table><tr><th>Fecha</th><th class="n">Peso</th><th class="n">Grasa</th><th class="n">Magra</th></tr>${bd.slice(-8).reverse().map(b=>`<tr><td>${b.d.split('-').reverse().join('/')}${b.init?' <span class="mut">(inicial)</span>':b.src==='bascula'?' <span class="mut">· auto</span>':''}</td><td class="n">${b.w??'–'}</td><td class="n">${b.fat!=null?b.fat+'%':'–'}</td><td class="n">${b.lean!=null?b.lean:'–'}</td></tr>`).join('')}</table>
+ <p class="mut">En recomposición el peso puede bajar despacio: lo que importa es que los kg de grasa bajen y la masa magra se mantenga o suba. Haz fotos de frente, perfil y espalda cada 4 semanas con la misma luz.</p></div>`;
  h+=`<div class="card"><h3>Copia de seguridad</h3><p>Los datos se guardan solo en este dispositivo. Copia el texto y guárdalo en Notas de vez en cuando (las fotos de comidas no se incluyen).</p><div class="acts" style="margin-top:10px"><button class="btn" id="exp">Copiar datos</button><button class="btn" id="imp">Importar</button></div><textarea id="impt" placeholder="Pega aquí tus datos para importarlos" aria-label="Datos para importar" style="margin-top:10px"></textarea><p class="mut" id="impm"></p></div>`;
  document.getElementById('v-pro').innerHTML=h;tfHydrate();
 }
@@ -897,7 +914,7 @@ function retoStats(){
 function latest(f){const b=[...S.body].filter(x=>x[f]!=null).sort((a,b)=>a.d<b.d?-1:1);return b[b.length-1]}
 function notes(){
  const L=[],k=todayK(),s=S.logs[sk(k)],td=D.find(x=>x.k===k),lb=latest('w');
- if(!lb||(new Date(today)-new Date(lb.d))/864e5>=7)L.push(['Pesaje semanal','Súbete a la báscula y registra peso, % grasa, % músculo y cintura.','pro','peso:'+(lb?lb.d:'0')]);
+ if(!lb||(new Date(today)-new Date(lb.d))/864e5>=7)L.push(['Pesaje semanal','Súbete a la báscula y mira que llegue tu medición de Femmto (peso, % grasa y masa magra).','pro','peso:'+(lb?lb.d:'0')]);
  if(td.type==='f'&&!s?.done&&!S.gym[today])L.push(['Hoy toca '+td.t,td.s+'. Empieza en modo guiado.','ent','ent:'+today]);
  if(s&&s.done&&s.post==null)L.push(['Registra tu rodilla','Falta el dolor al terminar la sesión.','ent','rod:'+today]);
  const ld=Object.values(S.logs).filter(x=>x.done&&x.pre!=null&&x.post!=null).sort((a,b)=>a.d<b.d?-1:1).pop();
@@ -960,7 +977,7 @@ function renderIni(){
  const ph=phase(week())[0],start=td.type==='d'?nx.k:k;
  let h=`<div class="banner" style='background-image:${bgOf(td.type==="r"?dayKind(td):"f",0,1)}'><span class="cred">${credit(phKey(td.type==="r"?dayKind(td):"f"))}</span><span class="chip">Semana ${week()} · ${ph}</span><div><small>MI PLAN · RUTINA #1</small><h2>${td.type==='f'||td.type==='d'?esc(nx.t):esc(td.t)}</h2><p>${td.type==='f'||td.type==='d'?(td.type==='d'?'Próxima: '+DN[nx.k]+' · ':'')+esc(nx.s)+' · '+nEx+' ejercicios · ~'+nx.min+' min':esc(td.s)+' · ~'+td.min+' min'}</p><button class="go" data-start="${td.type==='r'?k:start}">${s?.done?'Repasar sesión':'Empezar'} ${IC.play}</button></div></div>
  <div class="sech" style="margin-top:4px"><h3>Tu progreso</h3><button class="lk" data-goview="pro">Ver todo</button></div>
- <div class="trio">${[['w','kg','Peso',TI.w],['fat','%','Grasa',TI.fat],['mus','%','Músculo',TI.mus]].map(([f,u,n,ic])=>{const x=latest(f);return `<div><span class="ic">${ic}</span><b>${x?fmt(x[f]):'–'}<small> ${u}</small></b><small>${n}</small></div>`}).join('')}</div>
+ <div class="trio">${[['w','kg','Peso',TI.w],['fat','%','Grasa',TI.fat],['lean','kg','Masa magra',TI.mus]].map(([f,u,n,ic])=>{const x=latest(f);return `<div><span class="ic">${ic}</span><b>${x?fmt(x[f]):'–'}<small> ${u}</small></b><small>${n}</small></div>`}).join('')}</div>
  <p class="mut" style="margin:6px 0 0;font-size:12.5px">${lw?'Último registro: '+lw.d.split('-').reverse().join('/')+(lw.src?' · '+esc(lw.src):''):'Añade tu primer pesaje en Progreso.'}</p>
  <div class="sech"><h3>Tu semana</h3><button class="lk" data-gosub="sem">Ver plan</button></div>
  <div class="hs">${D.map(d=>{const done=S.logs[sk(d.k)]?.done;return `<button class="dcard ${d.type} ${d.k===k?'td':''}" data-day="${d.k}" style='background-image:${bgOf(dayKind(d),D.indexOf(d))}'><span class="dd">${d.k===k?'Hoy':DN[d.k]}${done?' ✓':''}</span><div><b>${esc(d.t)}</b><small>${d.min?'~'+d.min+' min':'Recupera'}</small></div></button>`}).join('')}</div>
@@ -1130,7 +1147,7 @@ function figSVG(cls){if(cls!=='f')return `<g class="${cls}"><polyline data-l="le
 const lerp=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
 function nrm(v){const l=Math.hypot(v[0],v[1])||1;return[v[0]/l,v[1]/l]}
 function fwd(v,dir){let n=[-v[1],v[0]];if(Math.abs(n[0])>.3){if(n[0]*dir<0)n=[-n[0],-n[1]]}else if(n[1]>0)n=[-n[0],-n[1]];return n}
-function bellyR(){const c=latest('c');return c?7+Math.max(0,Math.min(1,(c.c-80)/27))*5:11}
+function bellyR(){const f=latest('fat');return f?7+Math.max(0,Math.min(1,(f.fat-15)/20))*5:11}
 function setFig(g,p){const q=s=>g.querySelector(`[data-l="${s}"]`),at=(el,o)=>{for(const k in o)el.setAttribute(k,typeof o[k]==='number'?Math.round(o[k]*10)/10:o[k])};
  q('leg2').setAttribute('points',pts(p,['P','K2','A2']));q('arm2').setAttribute('points',pts(p,['N','E2','W2']));q('leg').setAttribute('points',pts(p,['P','K','A']));q('arm').setAttribute('points',pts(p,['N','E','W']));
  q('sp').setAttribute('d',`M${p.N} Q${p.M} ${p.P}`);
@@ -1291,7 +1308,7 @@ document.addEventListener('click',async e=>{
  if(t.id==='pladd'){S.eq.plates.push([1,2]);save();renderMas();document.getElementById('eqcard').scrollIntoView();return}
  if(t.dataset.pldel){S.eq.plates.splice(+t.dataset.pldel,1);save();renderMas();document.getElementById('eqcard').scrollIntoView();return}
  /* progreso */
- if(t.id==='addb'){const g=i=>{const v=parseFloat(document.getElementById(i).value.replace(',','.'));return isNaN(v)?null:v};const w=g('bw'),c=g('bc'),fat=g('bf'),mus=g('bm');if([w,c,fat,mus].every(v=>v==null))return;S.body=S.body.filter(b=>b.d!==today||b.init);S.body.push({d:today,w,c,fat,mus});save();renderPro();renderHdr();return}
+ if(t.id==='addb'){const g=i=>{const v=parseFloat(document.getElementById(i).value.replace(',','.'));return isNaN(v)?null:v};const w=g('bw'),fat=g('bf'),lean=g('bl');if([w,fat,lean].every(v=>v==null))return;S.body=S.body.filter(b=>b.d!==today||b.init);S.body.push({d:today,w,fat,lean});save();renderPro();renderHdr();return}
  if(t.id==='exp'){const txt=JSON.stringify(S);const m=document.getElementById('impm');const fb=()=>{document.getElementById('impt').value=txt;m.textContent='Selecciona el texto de arriba y cópialo.'};try{navigator.clipboard.writeText(txt).then(()=>m.textContent='Copiado. Pégalo en Notas para guardarlo.',fb)}catch(x){fb()}return}
  if(t.id==='imp'){const m=document.getElementById('impm');try{const o=JSON.parse(document.getElementById('impt').value);if(!o||!o.logs)throw 0;S=o;norm();save();renderPro();m.textContent='Datos importados.'}catch(x){m.textContent='El texto no es una copia válida.'}return}
  if(t.id==='rst'){const m=document.getElementById('rstm');if(t.dataset.c){S.meals.forEach(x=>x.img&&imgDel(x.id));S={};norm();save();m.textContent='Datos borrados.';delete t.dataset.c;t.textContent='Borrar datos'}else{t.dataset.c=1;t.textContent='Toca otra vez para confirmar';m.textContent='Esto no se puede deshacer.'}return}
@@ -1327,6 +1344,7 @@ document.addEventListener('change',e=>{
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{})})}
 
 go('ini');
+scaleSync(1);
 }
 </script>
 </body>

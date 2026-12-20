@@ -60,6 +60,8 @@ function doPost(e) {
     if (!P.getProperty('APP_TOKEN')) return out({ error: 'proxy_sin_configurar' });
     const body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     if (body.token !== P.getProperty('APP_TOKEN')) return out({ error: 'no_autorizado' });
+    if (body.mode === 'scale_push') return out(scalePush(P, body));
+    if (body.mode === 'scale_pull') return out({ ok: true, items: scaleList(P) });
 
     const job = buildJob(body);
     if (job.error) return out(job);
@@ -81,6 +83,29 @@ function doPost(e) {
   } catch (err) {
     return out({ error: String(err && err.message || err).slice(0, 200) });
   }
+}
+
+/* ---------- Báscula (Femmto → Salud → Atajo → aquí → app) ---------- */
+function scaleList(P) { try { return JSON.parse(P.getProperty('SCALE') || '[]'); } catch (e) { return []; } }
+function scaleNum(v) {
+  if (v === null || v === undefined || v === '') return null;
+  const m = String(v).replace(',', '.').match(/-?\d+(\.\d+)?/);
+  return m ? parseFloat(m[0]) : null;
+}
+function scalePush(P, b) {
+  const w = scaleNum(b.weight);
+  if (w === null || w < 20 || w > 400) return { error: 'peso_invalido' };
+  let bf = scaleNum(b.fat);
+  if (bf !== null && bf <= 1.5) bf = Math.round(bf * 1000) / 10; // Salud puede mandar 0.326
+  const lean = scaleNum(b.lean), bmi = scaleNum(b.bmi);
+  let dt = b.date ? new Date(b.date) : new Date();
+  if (isNaN(dt.getTime())) dt = new Date();
+  const d = Utilities.formatDate(dt, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  const item = { id: d + '|' + w, d: d, w: w, fat: bf, lean: lean, bmi: bmi, at: Date.now() };
+  const L = scaleList(P).filter(function (x) { return x.id !== item.id; });
+  L.push(item);
+  P.setProperty('SCALE', JSON.stringify(L.slice(-40)));
+  return { ok: true, guardado: item };
 }
 
 function doGet() { return out({ ok: true, servicio: 'desde100-ia' }); }
