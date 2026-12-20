@@ -726,7 +726,7 @@ function shrink(file,max=640,q=.72){return new Promise((res,rej)=>{const url=URL
    y devuelva JSON:
      {name:"Arroz con pollo", kcal:620, protein:35, carbs:72, fat:18, confidence:0.6}
    Nunca pongas una clave de API en este archivo: guárdala en el servidor proxy. */
-const PROV={gemini:'Gemini',openai:'ChatGPT',claude:'Claude'};
+const PROV={gemini:'Gemini',groq:'Groq (gratis)',github:'GitHub Models (gratis)',openai:'ChatGPT',claude:'Claude'};
 let recImgs=[],recAns='';
 async function recipesAI(note){
  const url=(S.api.url||'').trim();if(!url)throw new Error('NO_API');

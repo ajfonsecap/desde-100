@@ -18,7 +18,7 @@ Web app instalable (PWA) optimizada para iPhone 15 Pro Max, en modo oscuro y sin
 | **Inicio** | Banner con foto del mini gimnasio y la sesión del día (*Empezar*), carrusel **Tu semana** con tarjetas por día, tarjeta **Mi transformación**, racha semanal y avisos. Tu progreso (peso, % grasa, % músculo), anillo de calorías con botón de foto, próxima sesión con *Empezar* (modo **Guiado** o **Libre**), reto semanal, accesos a grupo muscular, favoritos y **Rodilla SOS**, y botón para marcar si entrenaste en el gimnasio. |
 | **Entrena** | *Sesión*: Rutina #1 con dolor de rodilla 0–10 antes y después, series, reps, RIR, descanso, registro de kg/reps y progresión según tus discos. *Semana*: estructura y plan de 12 semanas. *Biblioteca*: ejercicios por grupo muscular y favoritos. |
 | **Modo guiado** | Pantalla completa ejercicio a ejercicio: animación con personaje caricatura (la barriga se ajusta a tu cintura registrada), confeti al terminar, serie X de Y, kg y reps precargados, temporizador para ejercicios por tiempo, descanso automático con cuenta atrás y lista de ejercicios. Si el dolor de rodilla llega a 4/10, salta ese ejercicio. |
-| **Comidas** | Diario por foto sin horarios fijos: hora automática, etiquetas libres, estimación con IA (Gemini → ChatGPT → Claude, por proxy propio; varias vistas, tamaño de plato y pregunta de la IA) o plantillas de platos, porción (*Probé ×0,25 · La mitad ×0,5 · Todo ×1 · Repetí ×2*), notas, edición/borrado y suma diaria de kcal y macros. |
+| **Comidas** | Diario por foto sin horarios fijos: hora automática, etiquetas libres, estimación con IA (Gemini → Groq → GitHub Models → ChatGPT → Claude, por proxy propio; varias vistas, tamaño de plato y pregunta de la IA) o plantillas de platos, porción (*Probé ×0,25 · La mitad ×0,5 · Todo ×1 · Repetí ×2*), notas, edición/borrado y suma diaria de kcal y macros. |
 | **Progreso** | **Mi transformación**: sesiones de fotos (frente, perfil, espalda) guardadas solo en el teléfono (IndexedDB), comparación antes/ahora y recordatorio cada 4 semanas. Reto de entrenamiento con calendario (casa, gimnasio, comidas, días del reto), semanas cumplidas, racha y compartir. Dolor de rodilla por sesión, mejores cargas, báscula (peso, % grasa, % músculo, cintura) con gráfico. |
 | **Más** | Perfil (nombre local), apariencia **clara con acento naranja** u oscura, perfil y morfología, panel **Mi equipo**, reglas de dolor, progresión, nutrición e instalación. |
 
@@ -84,7 +84,7 @@ En 1–2 minutos estará en `https://ajfonsecap.github.io/desde-100/`.
 
 ---
 
-## IA para fotos de comida (Gemini → ChatGPT → Claude)
+## IA para fotos de comida (Gemini → Groq → GitHub Models → ChatGPT → Claude)
 
 La app analiza la foto del plato (hasta 3 vistas, con tamaño de plato opcional) a través de un proxy propio y gratuito en **Google Apps Script** que prueba tus IAs en orden: **Gemini**, luego **ChatGPT** y por último **Claude**, si la anterior falla o se queda sin cuota. Devuelve el desglose por alimento con gramos (sin balanza), kcal y macros, y puede hacerte una pregunta para afinar. También responde preguntas escritas en *Comidas → Pregúntale a la IA*.
 

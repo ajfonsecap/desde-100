@@ -3,16 +3,20 @@
  *
  * Recibe la foto del plato (o una pregunta escrita) y la envía a tus IAs EN ORDEN:
  * si la primera falla o se quedó sin cuota, prueba la siguiente.
- * Orden por defecto: Gemini → ChatGPT (OpenAI) → Claude (Anthropic).
+ * Orden por defecto: Gemini → Groq → GitHub Models (las tres con plan gratis) → OpenAI → Claude (de pago).
  *
  * Propiedades del script (Configuración del proyecto → Propiedades del script).
  * Solo guarda las claves de las IAs que tengas; las que falten se saltan.
  *   APP_TOKEN          obligatoria · contraseña larga inventada por ti; la misma va en la app
  *   GEMINI_API_KEY     clave de Google AI Studio
+ *   GROQ_API_KEY       clave gratis de console.groq.com
+ *   GITHUB_TOKEN       token gratis de github.com (Settings → Developer settings → Fine-grained tokens, permiso "Models: Read")
  *   OPENAI_API_KEY     clave de platform.openai.com
  *   ANTHROPIC_API_KEY  clave de console.anthropic.com
- *   AI_ORDER           opcional · por defecto "gemini,openai,claude"
+ *   AI_ORDER           opcional · por defecto "gemini,groq,github,openai,claude"
  *   GEMINI_MODEL       opcional · por defecto "gemini-flash-latest"
+ *   GROQ_MODEL         opcional · por defecto "meta-llama/llama-4-scout-17b-16e-instruct" (con visión)
+ *   GITHUB_MODEL       opcional · por defecto "openai/gpt-4o-mini"
  *   OPENAI_MODEL       opcional · por defecto "gpt-4o-mini" (económico con visión; cámbialo si OpenAI lo retira)
  *   CLAUDE_MODEL       opcional · por defecto "claude-sonnet-5-5" (buen equilibrio precio/visión)
  */
@@ -66,7 +70,7 @@ function doPost(e) {
     const job = buildJob(body);
     if (job.error) return out(job);
 
-    const order = (P.getProperty('AI_ORDER') || 'gemini,openai,claude').split(',').map(function (x) { return x.trim(); });
+    const order = (P.getProperty('AI_ORDER') || 'gemini,groq,github,openai,claude').split(',').map(function (x) { return x.trim(); });
     const fails = [];
     for (let i = 0; i < order.length; i++) {
       const fn = PROVIDERS[order[i]];
@@ -192,6 +196,18 @@ const PROVIDERS = {
     return finish(job, text);
   },
 
+  groq: function (P, job) {
+    const key = P.getProperty('GROQ_API_KEY'); if (!key) return null;
+    return compat('https://api.groq.com/openai/v1/chat/completions', key,
+      P.getProperty('GROQ_MODEL') || 'meta-llama/llama-4-scout-17b-16e-instruct', job);
+  },
+
+  github: function (P, job) {
+    const key = P.getProperty('GITHUB_TOKEN'); if (!key) return null;
+    return compat('https://models.github.ai/inference/chat/completions', key,
+      P.getProperty('GITHUB_MODEL') || 'openai/gpt-4o-mini', job);
+  },
+
   openai: function (P, job) {
     const key = P.getProperty('OPENAI_API_KEY'); if (!key) return null;
     const content = [{ type: 'text', text: job.text }];
@@ -224,6 +240,21 @@ const PROVIDERS = {
   }
 };
 
+/* IAs gratis con el mismo formato que OpenAI: piden "solo JSON" y les describimos los campos en el texto */
+const JSON_HINT = ' Responde SOLO con un objeto JSON válido (sin texto alrededor) con estas claves: ' +
+  'name (texto), kcal, protein, carbs, fat (números, gramos), confidence ("baja"|"media"|"alta"), ' +
+  'items (lista de {food, grams, kcal}), tip (texto), ask (texto, o "" si no hace falta preguntar).';
+function compat(url, key, model, job) {
+  const content = [{ type: 'text', text: job.text + (job.mode === 'photo' ? JSON_HINT : '') }];
+  if (job.imgs) job.imgs.forEach(function (im) { content.push({ type: 'image_url', image_url: { url: im.dataUrl } }); });
+  const req = { model: model, messages: [{ role: 'user', content: job.imgs ? content : content[0].text }], temperature: 0.2, max_tokens: 1500 };
+  if (job.mode === 'photo') req.response_format = { type: 'json_object' };
+  const j = call(url, { Authorization: 'Bearer ' + key }, req);
+  let text = j.choices && j.choices[0] && j.choices[0].message ? j.choices[0].message.content : '';
+  if (job.mode === 'photo') { const m = String(text || '').match(/\{[\s\S]*\}/); text = m ? m[0] : ''; }
+  return finish(job, text);
+}
+
 function call(url, headers, payload) {
   const r = UrlFetchApp.fetch(url, { method: 'post', contentType: 'application/json', headers: headers, payload: JSON.stringify(payload), muteHttpExceptions: true });
   const code = r.getResponseCode();
@@ -240,7 +271,7 @@ function finish(job, text) {
 /* ---------- Ejecútala desde el editor para autorizar y comprobar tus claves ---------- */
 function probarClaves() {
   const P = PropertiesService.getScriptProperties();
-  ['gemini', 'openai', 'claude'].forEach(function (k) {
+  ['gemini', 'groq', 'github', 'openai', 'claude'].forEach(function (k) {
     try {
       const r = PROVIDERS[k](P, { mode: 'ask', text: 'Responde solo: OK' });
       Logger.log(k + ': ' + (r ? 'OK → ' + r.answer.slice(0, 40) : 'sin clave (se salta)'));
