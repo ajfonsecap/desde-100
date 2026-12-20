@@ -728,10 +728,10 @@ function shrink(file,max=640,q=.72){return new Promise((res,rej)=>{const url=URL
      {name:"Arroz con pollo", kcal:620, protein:35, carbs:72, fat:18, confidence:0.6}
    Nunca pongas una clave de API en este archivo: guárdala en el servidor proxy. */
 const PROV={gemini:'Gemini',groq:'Groq (gratis)',github:'GitHub Models (gratis)',openai:'ChatGPT',claude:'Claude'};
-/* Asistente de comida: una sola conversación corta, guardada en el teléfono y borrada tras 30 min sin uso.
+/* Asistente de comida: una sola conversación corta; se borra al registrar una comida, al cambiar de día o tras 45 min sin uso.
    El contexto viaja con cada mensaje, así que da igual qué IA responda (Gemini, Groq, GitHub…). */
-let recImgs=[],aiBusy=false;const CHAT_TTL=30*60e3;
-function chatMsgs(){if(S.chat&&Date.now()-S.chat.at<CHAT_TTL)return S.chat.m;if(S.chat){delete S.chat;save()}return[]}
+let recImgs=[],aiBusy=false;const CHAT_TTL=45*60e3;
+function chatMsgs(){if(S.chat&&Date.now()-S.chat.at<CHAT_TTL&&dk(new Date(S.chat.at))===dk()&&!S.meals.some(m=>m.ts>S.chat.at))return S.chat.m;if(S.chat){delete S.chat;save()}return[]}
 async function aiPost(o){
  const url=(S.api.url||'').trim();if(!url)throw new Error('NO_API');
  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...o,token:S.api.token||''})});
@@ -746,8 +746,8 @@ async function chatSend(q){
 }
 function aiboxHTML(pending,err){
  const M=chatMsgs(),ph=recImgs.length?'Opcional: tengo 15 min, sin horno, es para la cena…':(M.length?'Sigue la conversación…':'Ej. ¿Qué me recomiendas cenar hoy?');
- return `<div class="h2r"><h3 style="margin:0">Asistente de comida</h3>${M.length?'<button class="btn sm" id="chatnew">Nueva conversación</button>':''}</div>
- <p class="mut" style="margin:4px 0 8px">${M.length?'Recuerda lo que hablamos en los últimos 30 min; después empieza de cero.':'Pregúntale qué comer, porciones sin balanza o qué pedir fuera. O manda fotos de tu nevera o ingredientes y te da recetas fáciles y saludables.'}</p>
+ return `<div class="h2r"><h3 style="margin:0">Asistente de comida</h3></div>
+ <p class="mut" style="margin:4px 0 8px">${M.length?'Esta conversación es temporal: se borra sola al registrar tu comida o tras 45 min sin usarla.':'Pregúntale qué comer, porciones sin balanza o qué pedir fuera. O manda fotos de tu nevera o ingredientes y te da recetas fáciles y saludables.'}</p>
  ${M.length||pending?`<div class="chat">${M.map(m=>`<div class="cb ${m.r}">${m.r==='a'?md(m.t):esc(m.t)}</div>`).join('')}${pending?`<div class="cb u">${esc(pending)}</div><div class="cb a typing">Pensando…</div>`:''}${err?`<div class="cb err">${esc(err)}</div>`:''}</div>`:''}
  ${recImgs.length?`<div class="recth">${recImgs.map((u,i)=>`<button data-recdel="${i}" aria-label="Quitar foto"><img src="${u}" alt=""><span>×</span></button>`).join('')}</div>`:''}
  <label class="fld"><textarea id="aiq" rows="2" placeholder="${ph}"></textarea></label>
@@ -1328,7 +1328,6 @@ document.addEventListener('click',async e=>{
  if(t.id==='stepsok'){const el=document.getElementById('stepsin'),v=parseInt(String(el.value).replace(/\D/g,''));if(v>=0&&v<100000){S.steps[today]=v;save();toast('Pasos guardados: '+v.toLocaleString('es-CO'))}else{delete S.steps[today];save()}renderIni();return}
  if(t.id==='recph'){recin.click();return}
  if(t.dataset.recdel!=null){recImgs.splice(+t.dataset.recdel,1);aiboxUpd();return}
- if(t.id==='chatnew'){delete S.chat;recImgs=[];save();aiboxUpd();return}
  if(t.id==='aiask'){const q=(document.getElementById('aiq')?.value||'').trim().slice(0,1500);if(!q&&!recImgs.length){toast('Escribe tu pregunta o añade fotos.');return}if(!S.api.url){aiboxUpd(null,'Conecta tu proxy de IA en Ajustes (abajo).');return}if(aiBusy)return;aiBusy=true;
   aiboxUpd((recImgs.length?`📷 ${recImgs.length} foto${recImgs.length>1?'s':''}`+(q?' · ':''):'')+q);
   try{await chatSend(q);aiboxUpd()}catch(x){aiboxUpd(null,'No se pudo responder ('+x.message+'). Inténtalo otra vez.');const a=document.getElementById('aiq');if(a)a.value=q}

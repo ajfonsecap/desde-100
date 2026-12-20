@@ -126,7 +126,7 @@ function buildJob(body) {
   else ctx.push('El usuario no indicó el tamaño del plato: dedúcelo de la imagen.');
   if (body.answer) ctx.push('Respuesta del usuario a tu pregunta anterior: ' + String(body.answer).slice(0, 300) + '. No vuelvas a preguntar lo mismo.');
 
-  // Conversación corta que manda la app (últimos mensajes, máx. 30 min): así cualquier IA continúa donde iba la otra
+  // Conversación corta que manda la app (temporal: se borra al registrar una comida o tras 45 min): así cualquier IA continúa donde iba la otra
   const hist = (Array.isArray(body.history) ? body.history : []).slice(-8).map(function (m) {
     return (m && m.r === 'a' ? 'Asistente: ' : 'Usuario: ') + String(m && m.t || '').slice(0, 1200);
   }).join('\n');
