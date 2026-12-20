@@ -127,7 +127,7 @@ li{margin:4px 0}
 .sec{margin-top:16px}
 .sec h3{margin-bottom:6px}
 #nb[hidden]{display:none!important}
-.chat{display:flex;flex-direction:column;gap:8px;margin:0 0 10px;max-height:60vh;overflow-y:auto}.cb{padding:9px 12px;border-radius:16px;font-size:14px;line-height:1.45;white-space:pre-wrap;max-width:88%}.cb.u{align-self:flex-end;background:var(--ac);color:#fff;border-bottom-right-radius:5px}.cb.a{align-self:flex-start;background:var(--sf);border:1px solid var(--ln);border-bottom-left-radius:5px}.cb.typing{color:var(--mu);font-style:italic}.cb.err{align-self:center;font-size:12.5px;color:#c0392b}
+.chat{display:flex;flex-direction:column;gap:8px;margin:0 0 10px;max-height:60vh;overflow-y:auto}.cb{padding:9px 12px;border-radius:16px;font-size:14px;line-height:1.45;white-space:pre-wrap;max-width:88%}.cb.u{align-self:flex-end;background:var(--ac);color:#fff;border-bottom-right-radius:5px}.cb.a{align-self:flex-start;background:var(--sf);border:1px solid var(--ln);border-bottom-left-radius:5px}.cb.typing{color:var(--mu);font-style:italic}.chat .pick{align-self:flex-start;margin-top:-2px}.chat small{align-self:flex-start}.cb.err{align-self:center;font-size:12.5px;color:#c0392b}
 .coach .ct,.coach .ct.warn{display:block;color:inherit;font-weight:400;border-top:0;border-right:0;border-bottom:0;padding:10px 12px;border-radius:12px;margin-bottom:8px;background:var(--sf);border-left:4px solid #7fdcb5}.coach .ct.warn{border-left:4px solid #ff9f43;background:var(--sf)}.coach .ct.info{border-left-color:var(--ac)}.coach .ct b{font-size:14.5px}.coach .ct p{margin:4px 0 0;font-size:13.5px;color:var(--mu)}
 .recth{display:flex;gap:8px;margin-bottom:8px}.recth button{position:relative;width:72px;height:72px;border-radius:12px;overflow:hidden;padding:0;border:1px solid var(--ln);background:none}.recth img{width:100%;height:100%;object-fit:cover}.recth span{position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;background:#000a;color:#fff;font-size:14px;line-height:20px}.ntacts{display:flex;gap:8px;justify-content:flex-end;margin:0 0 10px}.ntacts .btn{font-size:13px;padding:7px 12px}.ntrow{display:flex;gap:8px;align-items:flex-start}.ntrow .daycard{flex:1}.ntrow.rd .daycard{opacity:.6}.ntrow .h{display:flex;align-items:center;gap:8px}.ntrow .h small{margin-left:auto;font-size:11.5px}.ntdot{width:9px;height:9px;border-radius:50%;background:var(--ac);flex:none}.ntdel{flex:none;width:38px;height:38px;margin-top:6px;border-radius:12px;border:1px solid var(--ln);background:var(--sf);color:var(--mu);font-size:15px}
 .daycard{display:block;width:100%;text-align:left;background:var(--sf);border:1px solid var(--ln);border-radius:16px;padding:12px 14px;margin-bottom:10px}
@@ -731,7 +731,7 @@ const PROV={gemini:'Gemini',groq:'Groq (gratis)',github:'GitHub Models (gratis)'
 /* Asistente de comida: una sola conversación corta; se borra al registrar una comida, al cambiar de día o tras 45 min sin uso.
    El contexto viaja con cada mensaje, así que da igual qué IA responda (Gemini, Groq, GitHub…). */
 let recImgs=[],aiBusy=false;const CHAT_TTL=45*60e3;
-function chatMsgs(){if(S.chat&&Date.now()-S.chat.at<CHAT_TTL&&dk(new Date(S.chat.at))===dk()&&!S.meals.some(m=>m.ts>S.chat.at))return S.chat.m;if(S.chat){delete S.chat;save()}return[]}
+function chatMsgs(){if(S.chat&&Date.now()-S.chat.at<CHAT_TTL&&dk(new Date(S.chat.at))===dk()&&!S.meals.some(m=>m.ts>S.chat.at+60e3))return S.chat.m;if(S.chat){delete S.chat;save()}return[]}
 async function aiPost(o){
  const url=(S.api.url||'').trim();if(!url)throw new Error('NO_API');
  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...o,token:S.api.token||''})});
@@ -747,11 +747,18 @@ async function chatSend(q){
 function aiboxHTML(pending,err){
  const M=chatMsgs(),ph=recImgs.length?'Opcional: tengo 15 min, sin horno, es para la cena…':(M.length?'Sigue la conversación…':'Ej. ¿Qué me recomiendas cenar hoy?');
  return `<div class="h2r"><h3 style="margin:0">Asistente de comida</h3></div>
- <p class="mut" style="margin:4px 0 8px">${M.length?'Esta conversación es temporal: se borra sola al registrar tu comida o tras 45 min sin usarla.':'Pregúntale qué comer, porciones sin balanza o qué pedir fuera. O manda fotos de tu nevera o ingredientes y te da recetas fáciles y saludables.'}</p>
- ${M.length||pending?`<div class="chat">${M.map(m=>`<div class="cb ${m.r}">${m.r==='a'?md(m.t):esc(m.t)}</div>`).join('')}${pending?`<div class="cb u">${esc(pending)}</div><div class="cb a typing">Pensando…</div>`:''}${err?`<div class="cb err">${esc(err)}</div>`:''}</div>`:''}
+ <p class="mut" style="margin:4px 0 8px">${M.length?'Pide cambios cuando quieras; cuando decidas, toca «Me quedo con esto» y se registra. La conversación se borra sola al registrar tu comida o tras 45 min sin usarla.':'Pregúntale qué comer, porciones sin balanza o qué pedir fuera. O manda fotos de tu nevera o ingredientes y te da recetas fáciles y saludables.'}</p>
+ ${M.length||pending?`<div class="chat">${M.map(m=>`<div class="cb ${m.r}">${m.r==='a'?md(m.t):esc(m.t)}</div>`).join('')}${M.length&&M[M.length-1].r==='a'&&!pending?`<button class="btn sm pick" id="aipick">✓ Me quedo con esto · registrar</button><small class="mut" style="font-size:12px">¿Quieres cambiar algo? Pídelo abajo antes de confirmar.</small>`:''}${pending?`<div class="cb u">${esc(pending)}</div><div class="cb a typing">Pensando…</div>`:''}${err?`<div class="cb err">${esc(err)}</div>`:''}</div>`:''}
  ${recImgs.length?`<div class="recth">${recImgs.map((u,i)=>`<button data-recdel="${i}" aria-label="Quitar foto"><img src="${u}" alt=""><span>×</span></button>`).join('')}</div>`:''}
  <label class="fld"><textarea id="aiq" rows="2" placeholder="${ph}"></textarea></label>
  <div class="acts" style="margin-top:8px"><button class="btn" id="recph" ${recImgs.length>=3||pending?'disabled':''} aria-label="Fotos de ingredientes">${IC.cam} ${recImgs.length?'Otra foto':'Fotos'}</button><button class="btn p" id="aiask" style="flex:1" ${pending?'disabled':''}>${recImgs.length?'Recetas con '+(recImgs.length>1?'estas fotos':'esta foto'):'Enviar'}</button></div>`;
+}
+async function pickAI(){
+ const url=(S.api.url||'').trim();if(!url)throw new Error('NO_API');
+ const r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({mode:'pick',history:chatMsgs().slice(-8).map(m=>({r:m.r,t:m.t.slice(0,1200)})),token:S.api.token||''})});
+ if(!r.ok)throw new Error('HTTP '+r.status);const j=await r.json();if(j.error)throw new Error(j.error);
+ const n=v=>Math.max(0,Math.round(+v||0));
+ return {name:String(j.name||'Plato'),kcal:n(j.kcal),p:n(j.protein??j.p),c:n(j.carbs??j.c),f:n(j.fat??j.f),conf:j.confidence??null,items:Array.isArray(j.items)?j.items:[],tip:j.tip||'',ask:'',prov:''};
 }
 function aiboxUpd(p,e){const b=document.getElementById('aibox');if(b)b.innerHTML=aiboxHTML(p,e)}
 /* Báscula: Femmto → Salud → Atajo del iPhone → proxy → aquí */
@@ -861,6 +868,7 @@ function readDraft(){const v=i=>document.getElementById(i);if(!v('m_name'))retur
 function updSum(){readDraft();const k=pm(draft.por);const el=document.getElementById('m_sum');if(el)el.textContent=`Total: ${Math.round(draft.kcal*k)} kcal · P ${Math.round(draft.p*k)} g`}
 async function saveDraft(){
  readDraft();const m=draft;
+ if(m._new&&S.chat)delete S.chat; // comida registrada → el chat temporal termina
  if(m._data&&m.img){const ok=await imgPut(m.id,m._data);if(!ok){m.img=false;toast('No se pudo guardar la foto; se guardan los datos.')}}
  const rec={id:m.id,ts:m.ts,d:m.d,tags:m.tags,name:m.name,kcal:m.kcal,p:m.p,c:m.c,f:m.f,por:m.por,note:m.note,src:m.src,img:!!m.img};
  const i=S.meals.findIndex(x=>x.id===m.id);if(i>=0)S.meals[i]=rec;else S.meals.push(rec);
@@ -1328,6 +1336,9 @@ document.addEventListener('click',async e=>{
  if(t.id==='stepsok'){const el=document.getElementById('stepsin'),v=parseInt(String(el.value).replace(/\D/g,''));if(v>=0&&v<100000){S.steps[today]=v;save();toast('Pasos guardados: '+v.toLocaleString('es-CO'))}else{delete S.steps[today];save()}renderIni();return}
  if(t.id==='recph'){recin.click();return}
  if(t.dataset.recdel!=null){recImgs.splice(+t.dataset.recdel,1);aiboxUpd();return}
+ if(t.id==='aipick'){if(aiBusy)return;aiBusy=true;t.disabled=true;t.textContent='Calculando calorías…';
+  try{const r=await pickAI();mday=today;await newMeal(null);Object.assign(draft,{name:r.name,kcal:r.kcal,p:r.p,c:r.c,f:r.f,src:'auto',_ai:r,note:r.items.length?'IA: '+r.items.map(x=>`${x.food} ~${Math.round(x.grams)} g`).join(', '):''});mealSheet()}
+  catch(x){aiboxUpd(null,'No se pudo calcular ('+x.message+'). Inténtalo otra vez.')}aiBusy=false;return}
  if(t.id==='aiask'){const q=(document.getElementById('aiq')?.value||'').trim().slice(0,1500);if(!q&&!recImgs.length){toast('Escribe tu pregunta o añade fotos.');return}if(!S.api.url){aiboxUpd(null,'Conecta tu proxy de IA en Ajustes (abajo).');return}if(aiBusy)return;aiBusy=true;
   aiboxUpd((recImgs.length?`📷 ${recImgs.length} foto${recImgs.length>1?'s':''}`+(q?' · ':''):'')+q);
   try{await chatSend(q);aiboxUpd()}catch(x){aiboxUpd(null,'No se pudo responder ('+x.message+'). Inténtalo otra vez.');const a=document.getElementById('aiq');if(a)a.value=q}

@@ -169,6 +169,17 @@ function buildJob(body) {
     };
   }
 
+  if (body.mode === 'pick') { // el usuario confirmó en el chat qué va a comer → plato con kcal y macros para registrarlo
+    if (!hist) return { error: 'sin_conversacion' };
+    return {
+      mode: 'photo', imgs: [],
+      text: 'Eres nutricionista. Lee la conversación y devuelve el plato que el usuario decidió comer: la ÚLTIMA propuesta del asistente, ' +
+        'con los cambios que el usuario pidió. Si el asistente dio varias opciones y el usuario no eligió, toma la primera. ' +
+        'Estima kcal y macros de UNA porción tal como se recomendó (medidas caseras → gramos), con el aceite de cocción. ' +
+        'name = nombre corto del plato; items = cada ingrediente con gramos y kcal; tip = consejo de 1 frase; ask = "". Responde en español con el JSON pedido.' + histTxt
+    };
+  }
+
   const raw = (Array.isArray(body.images) && body.images.length ? body.images : [body.image]).slice(0, 3);
   const imgs = [];
   let total = 0;
