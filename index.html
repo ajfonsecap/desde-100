@@ -593,7 +593,7 @@ const DEF_EQ={handle:2,bar:3,plates:[[1.25,4],[2.5,4],[5,4]],blue:3,blueN:3,ell:
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S||typeof S!=='object')S={};
-function norm(){S.logs=S.logs||{};S.start=S.start||today;S.height=S.height||177;S.body=S.body||[{d:today,w:100,c:107,init:1}];S.eq=S.eq||JSON.parse(JSON.stringify(DEF_EQ));S.meals=S.meals||[];S.goal=S.goal||{kcal:2300,p:150,c:220,f:75};S.api=S.api||{url:''};S.user=S.user||{name:''};S.ch=S.ch||{days:['lun','mie','vie']};S.gym=S.gym||{};S.nt=S.nt||{r:{},x:{}};S.steps=S.steps||{};if(S.goal.auto==null)S.goal.auto=true;S.gymN=S.gymN||{};S.fav=S.fav||[];S.th=S.th||'light';S.tf=S.tf||[];if(S.eq.blue===1&&!S.eqMig){S.eq.blue=3}S.eqMig=1;if(S.body.length===1&&S.body[0].init&&S.body[0].w===100&&S.body[0].fat==null)S.body=[{d:'2026-12-07',w:102,c:107,fat:33,mus:29,init:1,src:'análisis del gimnasio'}]}
+function norm(){S.logs=S.logs||{};S.start=S.start||today;S.height=S.height||177;S.body=S.body||[{d:today,w:100,c:107,init:1}];S.eq=S.eq||JSON.parse(JSON.stringify(DEF_EQ));S.meals=S.meals||[];S.goal=S.goal||{kcal:2300,p:150,c:220,f:75};S.api=S.api||{url:''};S.user=S.user||{name:''};S.ch=S.ch||{days:['lun','mie','vie']};S.gym=S.gym||{};S.nt=S.nt||{r:{},x:{}};S.steps=S.steps||{};Object.keys(S.steps).forEach(d=>{if(d<shiftDay(today,-60))delete S.steps[d]});if(S.goal.auto==null)S.goal.auto=true;S.gymN=S.gymN||{};S.fav=S.fav||[];S.th=S.th||'light';S.tf=S.tf||[];if(S.eq.blue===1&&!S.eqMig){S.eq.blue=3}S.eqMig=1;if(S.body.length===1&&S.body[0].init&&S.body[0].w===100&&S.body[0].fat==null)S.body=[{d:'2026-12-07',w:102,c:107,fat:33,mus:29,init:1,src:'análisis del gimnasio'}]}
 norm();
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('No hay espacio para guardar. Borra fotos antiguas.')}};
 save();
@@ -754,7 +754,6 @@ async function scaleSync(force){
   const r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({mode:'scale_pull',token:S.api.token})});
   if(!r.ok)return;const j=await r.json();if(!j.ok||!Array.isArray(j.items))return;
   S.scale=S.scale||{};let last=null,stc=0;
-   if(j.steps&&typeof j.steps==='object')Object.keys(j.steps).forEach(d=>{const n=+j.steps[d];if(n>=0&&n!==S.steps[d]){S.steps[d]=n;stc=1}});
    if(j.tmb>800&&!S.goal.bmrManual&&j.tmb!==S.goal.bmr){S.goal.bmr=j.tmb;stc=1}
   j.items.forEach(m=>{if(!m||!m.id||S.scale[m.id]||typeof m.w!=='number')return;
    let b=S.body.find(x=>x.d===m.d&&!x.init);
@@ -765,7 +764,7 @@ async function scaleSync(force){
    if(last){save();renderHdr();if(R[view]&&!document.getElementById('sheet').classList.contains('on'))R[view]();toast('Báscula: '+String(last.w).replace('.',',')+' kg'+(last.fat!=null?' · grasa '+String(last.fat).replace('.',',')+' %':'')+' importado')}
  }catch(e){}
 }
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')scaleSync()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(dk()!==today){location.reload();return}scaleSync()}});
 const PLATES=[['peq','Pequeño ~20 cm'],['normal','Normal ~26 cm'],['grande','Grande ~30 cm'],['bol','Bol / tazón'],['taper','Táper'],['','No sé (que lo deduzca)']];
 async function estimateFromPhoto(dataUrl,ctx={}){
  const url=(S.api.url||'').trim();
@@ -960,8 +959,8 @@ function stepsCard(){
  const n=S.steps[today],w=(latest('w')||{w:100}).w,kc=Math.round((n||0)*w*0.0004),p=Math.min(100,Math.round((n||0)/STEP_GOAL*100));
  return `<div class="card"><div class="h2r"><h3 style="margin:0">${n!=null?n.toLocaleString('es-CO'):'–'} <small class="mut" style="font-size:14px;font-weight:600">/ ${STEP_GOAL.toLocaleString('es-CO')} pasos</small></h3><span class="pill">${p}%</span></div>
  <div class="track" style="margin:10px 0 8px"><b style="width:${p}%"></b></div>
- <p class="mut" style="margin:0 0 8px">${n!=null?`≈ ${kc} kcal caminando${stepK(today)&&S.goal.auto&&tmbOf()?` · suman +${stepK(today)} kcal a tu objetivo (lo que pasa de 3.000)`:''}${trained(today)?' · entreno de hoy +180 kcal':''}.`:'Llegan solos desde Salud con el atajo «Enviar pasos», o escríbelos aquí.'} ${n>=STEP_GOAL?'Meta cumplida ✓':''}</p>
- <label class="fld">Pasos de hoy<input inputmode="numeric" id="stepsin" placeholder="Ej. 6500" value="${n!=null?n:''}"></label></div>`;
+ <p class="mut" style="margin:0 0 8px">${n!=null?`≈ ${kc} kcal caminando${stepK(today)&&S.goal.auto&&tmbOf()?` · suman +${stepK(today)} kcal a tu objetivo (lo que pasa de 3.000)`:''}${trained(today)?' · entreno de hoy +180 kcal':''}.`:'Aún sin pasos hoy. Escribe el total que marca tu iPhone (Salud → Pasos) cuando quieras; puedes actualizarlo varias veces.'} ${n>=STEP_GOAL?'Meta cumplida ✓':''}</p>
+ <div style="display:flex;gap:8px;align-items:flex-end"><label class="fld" style="flex:1">Pasos de hoy (total)<input inputmode="numeric" id="stepsin" placeholder="Ej. 6500" value="${n!=null?n:''}"></label><button class="btn p" id="stepsok" style="height:46px">Guardar</button></div><p class="mut" style="margin:6px 0 0;font-size:12px">Se reinicia cada día a las 00:00.</p></div>`;
 }
 function retoCard(full){
  const r=retoStats();
@@ -1280,6 +1279,7 @@ document.addEventListener('click',async e=>{
  if(t.dataset.ntdel){S.nt.x[t.dataset.ntdel]=Date.now();ntPrune();save();renderHdr();notesSheet();return}
  if(t.dataset.ntall){const k=t.dataset.ntall;notes().forEach(n=>S.nt[k][n[3]]=Date.now());save();renderHdr();if(k==='x'){toast('Avisos borrados');}notesSheet();return}
  if(t.id==='streak'){go('pro');return}
+ if(t.id==='stepsok'){const el=document.getElementById('stepsin'),v=parseInt(String(el.value).replace(/\D/g,''));if(v>=0&&v<100000){S.steps[today]=v;save();toast('Pasos guardados: '+v.toLocaleString('es-CO'))}else{delete S.steps[today];save()}renderIni();return}
  if(t.id==='recph'){recin.click();return}
  if(t.dataset.recdel!=null){recImgs.splice(+t.dataset.recdel,1);recAns='';const y=scrollY;renderCom();scrollTo(0,y);return}
  if(t.id==='recgo'){const o=document.getElementById('recans');if(!recImgs.length){toast('Primero haz una foto.');return}if(!S.api.url){o.textContent='Conecta tu proxy de IA en Ajustes (abajo).';return}t.disabled=true;o.textContent='Mirando tus ingredientes…';try{const r=await recipesAI((document.getElementById('recnote')?.value||'').trim());recAns=md(r.answer)+(r.prov?`\n— ${esc(PROV[r.prov]||r.prov)}`:'');o.innerHTML=recAns}catch(x){o.textContent='No se pudo responder ('+x.message+'). Si dice «sin_imagen», actualiza el script del proxy.'}t.disabled=false;return}

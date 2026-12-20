@@ -61,8 +61,7 @@ function doPost(e) {
     const body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     if (body.token !== P.getProperty('APP_TOKEN')) return out({ error: 'no_autorizado' });
     if (body.mode === 'scale_push') return out(scalePush(P, body));
-    if (body.mode === 'steps_push') return out(stepsPush(P, body));
-    if (body.mode === 'scale_pull') return out({ ok: true, items: scaleList(P), steps: stepsMap(P), tmb: scaleNum(P.getProperty('TMB')) });
+    if (body.mode === 'scale_pull') return out({ ok: true, items: scaleList(P), tmb: scaleNum(P.getProperty('TMB')) });
 
     const job = buildJob(body);
     if (job.error) return out(job);
@@ -94,13 +93,8 @@ function scaleNum(v) {
   return m ? parseFloat(m[0]) : null;
 }
 function scalePush(P, b) {
-  let pasos = null;
-  if (b.steps !== undefined && b.steps !== null && String(b.steps).trim() !== '') {
-    const r = stepsPush(P, { steps: b.steps }); // pasos de HOY (no la fecha del pesaje)
-    if (r.ok) pasos = r.guardado.pasos;
-  }
   const w = scaleNum(b.weight);
-  if (w === null || w < 20 || w > 400) return pasos !== null ? { ok: true, pasos: pasos, peso: 'sin_cambios' } : { error: 'peso_invalido' };
+  if (w === null || w < 20 || w > 400) return { error: 'peso_invalido' };
   let bf = scaleNum(b.fat);
   if (bf !== null && bf <= 1.5) bf = Math.round(bf * 1000) / 10; // Salud puede mandar 0.326
   const lean = scaleNum(b.lean), bmi = scaleNum(b.bmi);
@@ -113,25 +107,7 @@ function scalePush(P, b) {
   const L = scaleList(P).filter(function (x) { return x.id !== item.id; });
   L.push(item);
   P.setProperty('SCALE', JSON.stringify(L.slice(-40)));
-  return { ok: true, guardado: item, pasos: pasos };
-}
-
-/* Pasos del día (Salud → atajo «Enviar pasos») */
-function stepsMap(P) { try { return JSON.parse(P.getProperty('STEPS') || '{}'); } catch (e) { return {}; } }
-function stepsPush(P, b) {
-  // "8.432", "8 432" u "8,432" (separador de miles) → 8432; "8432,5" → 8433
-  const raw = String(b.steps === undefined || b.steps === null ? '' : b.steps).trim();
-  const n = /^\d+[.,]\d{1,2}$/.test(raw) ? Math.round(parseFloat(raw.replace(',', '.'))) : (raw.replace(/\D/g, '') ? parseInt(raw.replace(/\D/g, ''), 10) : null);
-  if (n === null || n < 0 || n > 100000) return { error: 'pasos_invalidos' };
-  let dt = b.date ? new Date(b.date) : new Date();
-  if (isNaN(dt.getTime())) dt = new Date();
-  const d = Utilities.formatDate(dt, Session.getScriptTimeZone(), 'yyyy-MM-dd');
-  const M = stepsMap(P);
-  M[d] = Math.round(n);
-  const keep = Object.keys(M).sort().slice(-45), out2 = {};
-  keep.forEach(function (k) { out2[k] = M[k]; });
-  P.setProperty('STEPS', JSON.stringify(out2));
-  return { ok: true, guardado: { d: d, pasos: out2[d] } };
+  return { ok: true, guardado: item };
 }
 
 function doGet() { return out({ ok: true, servicio: 'desde100-ia' }); }
