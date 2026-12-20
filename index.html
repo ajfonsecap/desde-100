@@ -277,6 +277,7 @@ td.n,th.n{text-align:right}
 .tf .ph.has{border:0}
 .cmp{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:10px}
 .cmp figure{margin:0}.cmp img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:14px;background:var(--sf2)}.cmp figcaption{font-size:12.5px;color:var(--mu);margin-top:4px;text-align:center}
+.xviews{display:flex;gap:8px;flex-wrap:wrap}.xviews span{position:relative}.xviews img{width:64px;height:64px;object-fit:cover;border-radius:12px;display:block}.xviews span button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;border:0;background:var(--ink);color:var(--bg);font-size:11px;padding:0}.xadd{width:64px;height:64px;border-radius:12px;border:1.5px dashed var(--ln);background:var(--sf2);color:var(--mu);display:grid;place-items:center;align-content:center;gap:2px;padding:0}.xadd svg{width:20px;height:20px}.xadd small{font-size:10.5px}
 .welcome{text-align:center}.welcome svg{width:180px;height:auto;margin:6px auto 0;display:block}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
@@ -721,15 +722,22 @@ function shrink(file,max=640,q=.72){return new Promise((res,rej)=>{const url=URL
    y devuelva JSON:
      {name:"Arroz con pollo", kcal:620, protein:35, carbs:72, fat:18, confidence:0.6}
    Nunca pongas una clave de API en este archivo: guárdala en el servidor proxy. */
+const PROV={gemini:'Gemini',openai:'ChatGPT',claude:'Claude'};
+async function askAI(q){
+ const url=(S.api.url||'').trim();if(!url)throw new Error('NO_API');
+ const r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({mode:'ask',question:q,token:S.api.token||''})});
+ if(!r.ok)throw new Error('HTTP '+r.status);const j=await r.json();if(j.error)throw new Error(j.error);return{answer:String(j.answer||''),prov:j.provider||''};
+}
+const PLATES=[['peq','Pequeño ~20 cm'],['normal','Normal ~26 cm'],['grande','Grande ~30 cm'],['bol','Bol / tazón'],['taper','Táper'],['','No sé (que lo deduzca)']];
 async function estimateFromPhoto(dataUrl,ctx={}){
  const url=(S.api.url||'').trim();
  if(!url)throw new Error('NO_API');
  /* text/plain evita la petición previa CORS (necesario para Google Apps Script) */
- const r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({image:dataUrl,locale:'es',token:S.api.token||'',...ctx})});
+ const r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({images:[dataUrl,...(ctx.extra||[])].filter(Boolean),locale:'es',token:S.api.token||'',tags:ctx.tags,note:ctx.note,name:ctx.name,plate:ctx.plate,answer:ctx.answer})});
  if(!r.ok)throw new Error('HTTP '+r.status);
  const j=await r.json();if(j.error)throw new Error(j.error);
  const n=v=>Math.max(0,Math.round(+v||0));
- return {name:String(j.name||'Plato'),kcal:n(j.kcal),p:n(j.protein??j.p),c:n(j.carbs??j.c),f:n(j.fat??j.f),conf:j.confidence??null,items:Array.isArray(j.items)?j.items:[],tip:j.tip||''};
+ return {name:String(j.name||'Plato'),kcal:n(j.kcal),p:n(j.protein??j.p),c:n(j.carbs??j.c),f:n(j.fat??j.f),conf:j.confidence??null,items:Array.isArray(j.items)?j.items:[],tip:j.tip||'',ask:(j.ask||'').trim(),prov:j.provider||''};
 }
 const mealsOf=d=>S.meals.filter(m=>m.d===d).sort((a,b)=>a.ts-b.ts);
 const tot=list=>list.reduce((a,m)=>{const k=pm(m.por);a.kcal+=m.kcal*k;a.p+=m.p*k;a.c+=m.c*k;a.f+=m.f*k;return a},{kcal:0,p:0,c:0,f:0});
@@ -745,6 +753,7 @@ function renderCom(){
  <small style="display:block;margin-top:10px;font-weight:500">${t.kcal>g.kcal?'Por encima del objetivo: compensa con proteína magra y verduras el resto del día.':g.p-t.p>0?'Te faltan ~'+Math.round(g.p-t.p)+' g de proteína.':'Objetivo de proteína cumplido.'}</small></div>
  <div class="acts" style="margin-bottom:12px"><button class="btn p" id="addph" style="flex:1">${IC.cam} Foto de comida</button><button class="btn" id="addnp">Sin foto</button></div>`;
  h+=list.length?list.map(m=>{const k=pm(m.por);return `<button class="meal" data-meal="${m.id}"><span class="ph" ${m.img?`data-img="${m.id}"`:''}>${m.img?'':'sin foto'}</span><span><span class="t">${hhmm(m.ts)} · ${(m.tags||[]).map(x=>`<span class="pill">${esc(x)}</span>`).join('')}${m.src!=='manual'?'<span class="pill est">estimación</span>':''}</span><h4>${esc(m.name||'Comida')}</h4><span class="k">${Math.round(m.kcal*k)} kcal</span> <span class="t">P ${Math.round(m.p*k)} · C ${Math.round(m.c*k)} · G ${Math.round(m.f*k)} · ${esc((PORC.find(p=>p[0]===m.por)||PORC[2])[1])}</span>${m.note?`<span class="t" style="display:block">${esc(m.note)}</span>`:''}</span></button>`}).join(''):'<div class="card"><p>Aún no hay comidas este día. Haz una foto antes de comer: la hora se guarda sola. No hay horarios fijos.</p></div>';
+ h+=`<div class="card" style="margin-top:12px"><h3>Pregúntale a la IA</h3><p class="mut" style="margin:4px 0 8px">Porciones sin balanza, qué pedir fuera de casa, cómo llegar a tu proteína…</p><label class="fld"><textarea id="aiq" rows="2" placeholder="Ej. ¿Cuánto arroz es una porción si no tengo balanza?"></textarea></label><button class="btn p w" id="aiask" style="margin-top:8px">Preguntar</button><div id="aians" class="mut" style="margin-top:8px;white-space:pre-wrap"></div></div>`;
  h+=`<details class="card" style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Ajustes de objetivos e IA de fotos</summary>
  <div class="grid4"><label class="fld">kcal<input inputmode="numeric" id="g_kcal" value="${g.kcal}"></label><label class="fld">Prot. g<input inputmode="numeric" id="g_p" value="${g.p}"></label><label class="fld">Carb. g<input inputmode="numeric" id="g_c" value="${g.c}"></label><label class="fld">Grasa g<input inputmode="numeric" id="g_f" value="${g.f}"></label></div>
  <p class="mut">Punto de partida: ~2.300 kcal y 150 g de proteína (déficit moderado para ~100 kg). Si en 2 semanas la báscula y la cintura no bajan, resta 150 kcal.</p>
@@ -773,7 +782,12 @@ function mealSheet(){
  <div class="sec" style="margin-top:12px"><b style="font-size:14px">Etiquetas</b><div class="chips">${[...TAGS,...extra].map(x=>`<button class="sm ${m.tags.includes(x)?'on':''}" data-tag="${esc(x)}">${esc(x)}</button>`).join('')}</div>
  <div class="grid2" style="grid-template-columns:minmax(0,1fr) auto"><label class="fld"><input id="m_newtag" placeholder="Otra etiqueta (ej. Cumpleaños)" aria-label="Otra etiqueta"></label><button class="btn" id="m_addtag">Añadir</button></div></div>
  <div class="sec"><b style="font-size:14px">1 · Analizar la foto con IA</b>
- <button class="btn p w" id="m_auto" style="margin-top:8px" ${m._data?'':'disabled'}>✨ Analizar foto (Gemini)</button><p class="mut" id="m_autom">${S.api.url?'La IA reconoce cada alimento y estima los gramos de la ración completa.':'Conecta tu proxy de Gemini en Comidas → Ajustes. Mientras tanto, usa las plantillas de abajo.'}</p><div id="m_items"></div>
+ ${m._data?`<p class="mut" style="margin:6px 0 4px">¿Tamaño del plato? (opcional)</p><div class="chips" style="margin-top:0">${PLATES.map(([k,n])=>`<button class="sm ${(m.plate||'')===k?'on':''}" data-plate="${k}">${n}</button>`).join('')}</div>
+ <p class="mut" style="margin:8px 0 4px">Más vistas del mismo plato (opcional, hasta 2): de lado o de cerca ayudan a calcular la altura.</p>
+ <div class="xviews">${(m._extra||[]).map((x,i)=>`<span><img src="${x}" alt="Vista ${i+2}"><button data-xdel="${i}" aria-label="Quitar vista ${i+2}">✕</button></span>`).join('')}${(m._extra||[]).length<2?`<button class="xadd" id="m_more">${IC.cam}<small>+ vista</small></button>`:''}</div>`:''}
+ <button class="btn p w" id="m_auto" style="margin-top:10px" ${m._data?'':'disabled'}>✨ Analizar ${(m._extra||[]).length?(m._extra.length+1)+' fotos':'foto'} con IA</button><p class="mut" id="m_autom">${S.api.url?(m._ai?`Estimación de la ración completa${m._ai.conf?' · confianza '+(typeof m._ai.conf==='number'?Math.round(m._ai.conf*100)+'%':m._ai.conf):''}${m._ai.prov?' · por '+(PROV[m._ai.prov]||m._ai.prov):''}. Ahora marca cuánto comiste.`:'La IA reconoce cada alimento y estima los gramos. Orden: Gemini → ChatGPT → Claude.'):'Conecta tu proxy de IA en Comidas → Ajustes. Mientras tanto, usa las plantillas de abajo.'}</p>
+ ${m._ai&&m._ai.items.length?`<div class="rows" style="margin:6px 0">${m._ai.items.map(x=>`<div><span>${esc(x.food)}</span><b>~${Math.round(x.grams)} g · ${Math.round(x.kcal)} kcal</b></div>`).join('')}</div>${m._ai.tip?`<p class="mut">💡 ${esc(m._ai.tip)}</p>`:''}`:''}
+ ${m._ai&&m._ai.ask?`<div class="hint" style="margin-top:8px"><b>La IA pregunta:</b> ${esc(m._ai.ask)}<div class="grid2" style="grid-template-columns:minmax(0,1fr) auto;margin-top:8px"><label class="fld"><input id="m_ans" placeholder="Tu respuesta" aria-label="Respuesta a la IA"></label><button class="btn p" id="m_reask">Recalcular</button></div></div>`:''}
  <b style="font-size:14px">O elige el plato más parecido</b><div class="presets">${PRESETS.map((p,i)=>`<button data-pre="${i}">${esc(p[0])}<small>${p[1]} kcal · P${p[2]} C${p[3]} G${p[4]}</small></button>`).join('')}</div></div>
  <div class="sec"><b style="font-size:14px">2 · Ración completa (ajusta si hace falta)</b><div class="grid4"><label class="fld">kcal<input inputmode="numeric" id="m_kcal" value="${m.kcal||''}"></label><label class="fld">Prot. g<input inputmode="numeric" id="m_p" value="${m.p||''}"></label><label class="fld">Carb. g<input inputmode="numeric" id="m_c" value="${m.c||''}"></label><label class="fld">Grasa g<input inputmode="numeric" id="m_f" value="${m.f||''}"></label></div></div>
  <div class="sec"><b style="font-size:14px">3 · ¿Cuánto comiste?</b><div class="chips">${PORC.map(p=>`<button data-por="${p[0]}" class="${m.por===p[0]?'on':''}">${p[1]} ×${String(p[2]).replace('.',',')}</button>`).join('')}</div>
@@ -1190,7 +1204,7 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&document.getElementById('she
 const photo=document.getElementById('photo');let photoFor=null;
 const tfin=document.getElementById('tfin');
 tfin.addEventListener('change',async()=>{const f=tfin.files[0];tfin.value='';if(!f||!tfD||!tfSlot)return;try{tfD.d=document.getElementById('tfdate')?.value||tfD.d;tfD.imgs[tfSlot]=await shrink(f,1100,.82);tfSheet()}catch(e){toast('No se pudo leer la foto.')}});
-photo.addEventListener('change',async()=>{const f=photo.files[0];photo.value='';if(!f)return;if(photoFor==='draft'&&draft){try{draft._data=await shrink(f);draft.img=true;readDraft();mealSheet()}catch(e){toast('No se pudo leer la foto.')}}else newMeal(f)});
+photo.addEventListener('change',async()=>{const f=photo.files[0];photo.value='';if(!f)return;if(photoFor==='extra'&&draft){try{draft._extra=draft._extra||[];if(draft._extra.length<2)draft._extra.push(await shrink(f));mealSheet()}catch(e){toast('No se pudo leer la foto.')}}else if(photoFor==='draft'&&draft){try{draft._data=await shrink(f);draft.img=true;readDraft();mealSheet()}catch(e){toast('No se pudo leer la foto.')}}else newMeal(f)});
 document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)go(b.dataset.v)});
 document.addEventListener('click',async e=>{
  const t=e.target.closest('button,[data-cl]');if(!t)return;
@@ -1206,6 +1220,7 @@ document.addEventListener('click',async e=>{
  if(t.id==='sos'){startGuided('sos');return}
  if(t.id==='bell'){notesSheet();return}
  if(t.id==='streak'){go('pro');return}
+ if(t.id==='aiask'){const q=(document.getElementById('aiq')?.value||'').trim(),o=document.getElementById('aians');if(!q){toast('Escribe tu pregunta.');return}if(!S.api.url){o.textContent='Conecta tu proxy de IA en Ajustes (abajo).';return}t.disabled=true;o.textContent='Pensando…';try{const r=await askAI(q);o.style.color='var(--ink)';o.textContent=r.answer+(r.prov?`\n— ${PROV[r.prov]||r.prov}`:'')}catch(x){o.textContent='No se pudo responder ('+x.message+').'}t.disabled=false;return}
  if(t.dataset.day){sel=t.dataset.day;sub='ses';go('hoy');return}
  if(t.id==='tfnew'){tfD=null;tfSheet();return}
  if(t.dataset.tfslot){tfSlot=t.dataset.tfslot;tfin.click();return}
@@ -1252,12 +1267,17 @@ document.addEventListener('click',async e=>{
   if(t.id==='m_addtag'){const v=document.getElementById('m_newtag').value.trim().slice(0,30);if(v&&!draft.tags.includes(v)){readDraft();draft.tags.push(v);mealSheet()}return}
   if(t.dataset.pre){const p=PRESETS[+t.dataset.pre];readDraft();if(!draft.name)draft.name=p[0];draft.kcal=p[1];draft.p=p[2];draft.c=p[3];draft.f=p[4];draft.src='plantilla';['kcal','p','c','f'].forEach(k=>document.getElementById('m_'+k).value=draft[k]);document.getElementById('m_name').value=draft.name;updSum();return}
   if(t.dataset.por){draft.por=t.dataset.por;t.parentElement.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===t));updSum();return}
-  if(t.id==='m_auto'){const m=document.getElementById('m_autom');readDraft();
-   if(!S.api.url){m.textContent='Conecta tu proxy de Gemini en Comidas → Ajustes. Mientras tanto, elige la plantilla más parecida.';return}
-   t.disabled=true;m.textContent='Analizando la foto…';
-   try{const r=await estimateFromPhoto(draft._data,{tags:draft.tags,note:draft.note});Object.assign(draft,{name:draft.name||r.name,kcal:r.kcal,p:r.p,c:r.c,f:r.f,src:'auto'});if(r.items.length&&!draft.note){draft.note='IA: '+r.items.map(x=>`${x.food} ~${Math.round(x.grams)} g`).join(', ');document.getElementById('m_note').value=draft.note}['kcal','p','c','f'].forEach(k=>document.getElementById('m_'+k).value=draft[k]);document.getElementById('m_name').value=draft.name;const cf=typeof r.conf==='number'?Math.round(r.conf*100)+'%':r.conf;m.textContent=`Estimación de la ración completa${cf?' · confianza '+cf:''}. Ahora marca cuánto comiste.`;document.getElementById('m_items').innerHTML=r.items.length?`<div class="rows" style="margin:6px 0">${r.items.map(x=>`<div><span>${esc(x.food)}</span><b>~${Math.round(x.grams)} g · ${Math.round(x.kcal)} kcal</b></div>`).join('')}</div>${r.tip?`<p class="mut">💡 ${esc(r.tip)}</p>`:''}`:'';updSum()}
-   catch(x){m.textContent='No se pudo estimar ('+x.message+'). Usa una plantilla.'}
-   t.disabled=false;return}
+  if(t.id==='m_auto'||t.id==='m_reask'){const m=document.getElementById('m_autom');readDraft();
+   if(!S.api.url){m.textContent='Conecta tu proxy de IA en Comidas → Ajustes. Mientras tanto, elige la plantilla más parecida.';return}
+   const ans=t.id==='m_reask'?(document.getElementById('m_ans')?.value||'').trim():'';if(t.id==='m_reask'&&!ans){toast('Escribe tu respuesta.');return}
+   if(ans){draft.note=(draft.note?draft.note+' · ':'')+ans}
+   t.disabled=true;m.textContent=`Analizando ${(draft._extra||[]).length+1>1?'las fotos':'la foto'}…`;
+   try{const r=await estimateFromPhoto(draft._data,{tags:draft.tags,note:draft.note,name:draft.name,plate:draft.plate||'',extra:draft._extra||[],answer:ans});Object.assign(draft,{name:draft.name&&draft.src!=='auto'?draft.name:r.name,kcal:r.kcal,p:r.p,c:r.c,f:r.f,src:'auto',_ai:r});if(r.items.length&&(!draft.note||/^IA: /.test(draft.note)))draft.note='IA: '+r.items.map(x=>`${x.food} ~${Math.round(x.grams)} g`).join(', ')+(ans?' · '+ans:'');if(!draft.por)draft.por='todo';mealSheet();document.getElementById('m_autom')?.scrollIntoView({block:'center'})}
+   catch(x){m.textContent='No se pudo estimar ('+x.message+'). Usa una plantilla.';t.disabled=false}
+   return}
+  if(t.dataset.plate!==undefined){readDraft();draft.plate=t.dataset.plate;t.parentElement.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===t));return}
+  if(t.id==='m_more'){readDraft();photoFor='extra';photo.click();return}
+  if(t.dataset.xdel){readDraft();draft._extra.splice(+t.dataset.xdel,1);mealSheet();return}
   if(t.id==='m_save'){saveDraft();return}
   if(t.id==='m_del'){if(!t.dataset.c){t.dataset.c=1;t.textContent='Toca otra vez para borrar';return}S.meals=S.meals.filter(x=>x.id!==draft.id);imgDel(draft.id);save();closeSheet();renderCom();return}
  }

@@ -1,0 +1,201 @@
+/**
+ * Desde 100 — proxy de IA (Google Apps Script, gratis).
+ *
+ * Recibe la foto del plato (o una pregunta escrita) y la envía a tus IAs EN ORDEN:
+ * si la primera falla o se quedó sin cuota, prueba la siguiente.
+ * Orden por defecto: Gemini → ChatGPT (OpenAI) → Claude (Anthropic).
+ *
+ * Propiedades del script (Configuración del proyecto → Propiedades del script).
+ * Solo guarda las claves de las IAs que tengas; las que falten se saltan.
+ *   APP_TOKEN          obligatoria · contraseña larga inventada por ti; la misma va en la app
+ *   GEMINI_API_KEY     clave de Google AI Studio
+ *   OPENAI_API_KEY     clave de platform.openai.com
+ *   ANTHROPIC_API_KEY  clave de console.anthropic.com
+ *   AI_ORDER           opcional · por defecto "gemini,openai,claude"
+ *   GEMINI_MODEL       opcional · por defecto "gemini-flash-latest"
+ *   OPENAI_MODEL       opcional · por defecto "gpt-4o-mini" (cámbialo si OpenAI lo retira)
+ *   CLAUDE_MODEL       opcional · por defecto "claude-opus-5-5"
+ */
+
+/* ---------- Esquema de respuesta común ---------- */
+const PROPS = {
+  name: { type: 'string', description: 'Nombre corto del plato en español' },
+  kcal: { type: 'number' },
+  protein: { type: 'number', description: 'gramos de proteína' },
+  carbs: { type: 'number', description: 'gramos de carbohidratos' },
+  fat: { type: 'number', description: 'gramos de grasa' },
+  confidence: { type: 'string', enum: ['baja', 'media', 'alta'] },
+  items: {
+    type: 'array',
+    items: {
+      type: 'object',
+      properties: { food: { type: 'string' }, grams: { type: 'number' }, kcal: { type: 'number' } },
+      required: ['food', 'grams', 'kcal'],
+      additionalProperties: false
+    }
+  },
+  tip: { type: 'string', description: 'Consejo breve para una foto más precisa o para la meta de proteína' },
+  ask: { type: 'string', description: 'UNA pregunta corta al usuario si un dato cambiaría mucho la estimación (aceite, salsa, relleno, tamaño); cadena vacía si no hace falta' }
+};
+const REQ = ['name', 'kcal', 'protein', 'carbs', 'fat', 'confidence', 'items', 'tip', 'ask'];
+const PLATES = { peq: 'plato pequeño o de postre (~20 cm)', normal: 'plato llano normal (~26 cm)', grande: 'plato grande o bandeja (~30 cm o más)', bol: 'bol o tazón (~15 cm, hondo)', taper: 'táper o recipiente para llevar' };
+const SCHEMA = { type: 'object', properties: PROPS, required: REQ, additionalProperties: false };
+
+function geminiSchema(s) { // Gemini usa tipos en mayúscula y no admite additionalProperties
+  const o = {};
+  Object.keys(s).forEach(function (k) {
+    if (k === 'additionalProperties') return;
+    const v = s[k];
+    if (k === 'type') o.type = String(v).toUpperCase();
+    else if (v && typeof v === 'object' && !Array.isArray(v)) o[k] = geminiSchema(v);
+    else o[k] = v;
+  });
+  return o;
+}
+
+/* ---------- Entrada ---------- */
+function doPost(e) {
+  try {
+    const P = PropertiesService.getScriptProperties();
+    if (!P.getProperty('APP_TOKEN')) return out({ error: 'proxy_sin_configurar' });
+    const body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    if (body.token !== P.getProperty('APP_TOKEN')) return out({ error: 'no_autorizado' });
+
+    const job = buildJob(body);
+    if (job.error) return out(job);
+
+    const order = (P.getProperty('AI_ORDER') || 'gemini,openai,claude').split(',').map(function (x) { return x.trim(); });
+    const fails = [];
+    for (let i = 0; i < order.length; i++) {
+      const fn = PROVIDERS[order[i]];
+      if (!fn) continue;
+      try {
+        const r = fn(P, job);
+        if (r) { r.provider = order[i]; if (fails.length) r.fallbacks = fails; return out(r); }
+        fails.push(order[i] + ':sin_clave');
+      } catch (err) {
+        fails.push(order[i] + ':' + String(err && err.message || err).slice(0, 80));
+      }
+    }
+    return out({ error: 'todas_las_ias_fallaron', detail: fails });
+  } catch (err) {
+    return out({ error: String(err && err.message || err).slice(0, 200) });
+  }
+}
+
+function doGet() { return out({ ok: true, servicio: 'desde100-ia' }); }
+function out(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+
+function buildJob(body) {
+  const ctx = [];
+  if (body.name) ctx.push('El usuario cree que es: ' + String(body.name).slice(0, 80) + '.');
+  if (body.tags && body.tags.length) ctx.push('Etiquetas: ' + body.tags.slice(0, 8).join(', ') + '.');
+  if (body.note) ctx.push('Nota: ' + String(body.note).slice(0, 300) + '.');
+  if (body.plate && PLATES[body.plate]) ctx.push('Tamaño del recipiente indicado por el usuario: ' + PLATES[body.plate] + '.');
+  else ctx.push('El usuario no indicó el tamaño del plato: dedúcelo de la imagen.');
+  if (body.answer) ctx.push('Respuesta del usuario a tu pregunta anterior: ' + String(body.answer).slice(0, 300) + '. No vuelvas a preguntar lo mismo.');
+
+  if (body.mode === 'ask') {
+    const q = String(body.question || '').trim().slice(0, 1500);
+    if (!q) return { error: 'sin_pregunta' };
+    return {
+      mode: 'ask',
+      text: 'Eres el asistente de nutrición y entrenamiento de la app Desde 100: recomposición corporal, ' +
+        'hombre de 26 años, ~100 kg, rodilla sensible (sin saltos). Responde en español, breve (máx. 120 palabras), ' +
+        'práctico y con cantidades caseras (tazas, cucharadas, palmas) porque no tiene balanza. ' +
+        'No des diagnósticos médicos; si hay dolor o síntomas, recomienda médico o fisioterapeuta.\n\nPregunta: ' + q
+    };
+  }
+
+  const raw = (Array.isArray(body.images) && body.images.length ? body.images : [body.image]).slice(0, 3);
+  const imgs = [];
+  let total = 0;
+  raw.forEach(function (u) {
+    const m = String(u || '').match(/^data:(image\/[a-z+]+);base64,(.+)$/);
+    if (m) { imgs.push({ mime: m[1], b64: m[2], dataUrl: u }); total += m[2].length; }
+  });
+  if (!imgs.length) return { error: 'sin_imagen' };
+  if (total > 6000000) return { error: 'imagen_muy_grande' };
+  return {
+    mode: 'photo', imgs: imgs,
+    text: 'Eres nutricionista. Analiza ' + (imgs.length > 1 ? 'las ' + imgs.length + ' fotos (son distintas vistas del MISMO plato; combínalas para estimar volumen y altura)' : 'la foto') +
+      ' y estima la ración COMPLETA que se ve en el plato. ' +
+      'El usuario no tiene balanza y no se sirve él mismo, así que estima los gramos de cada alimento ' +
+      'con referencias de tamaño (plato llano ≈ 26 cm, cubiertos, vaso, mano). Incluye aceite de cocción, ' +
+      'salsas, fritos y bebidas visibles. Si dudas entre dos tamaños, elige el intermedio. ' +
+      'Responde en español con el JSON pedido. ' + ctx.join(' ')
+  };
+}
+
+/* ---------- Proveedores (devuelven null si no hay clave; lanzan error si fallan) ---------- */
+const PROVIDERS = {
+  gemini: function (P, job) {
+    const key = P.getProperty('GEMINI_API_KEY'); if (!key) return null;
+    const model = P.getProperty('GEMINI_MODEL') || 'gemini-flash-latest';
+    const parts = [{ text: job.text }];
+    if (job.mode === 'photo') job.imgs.forEach(function (im) { parts.push({ inline_data: { mime_type: im.mime, data: im.b64 } }); });
+    const req = { contents: [{ parts: parts }], generationConfig: { temperature: 0.2 } };
+    if (job.mode === 'photo') { req.generationConfig.responseMimeType = 'application/json'; req.generationConfig.responseSchema = geminiSchema(SCHEMA); }
+    const j = call('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent',
+      { 'x-goog-api-key': key }, req);
+    const c = (j.candidates || [])[0];
+    const text = c && c.content ? c.content.parts.map(function (p) { return p.text || ''; }).join('') : '';
+    return finish(job, text);
+  },
+
+  openai: function (P, job) {
+    const key = P.getProperty('OPENAI_API_KEY'); if (!key) return null;
+    const content = [{ type: 'text', text: job.text }];
+    if (job.mode === 'photo') job.imgs.forEach(function (im) { content.push({ type: 'image_url', image_url: { url: im.dataUrl } }); });
+    const req = { model: P.getProperty('OPENAI_MODEL') || 'gpt-4o-mini', messages: [{ role: 'user', content: content }] };
+    if (job.mode === 'photo') req.response_format = { type: 'json_schema', json_schema: { name: 'comida', strict: true, schema: SCHEMA } };
+    const j = call('https://api.openai.com/v1/chat/completions', { Authorization: 'Bearer ' + key }, req);
+    const text = j.choices && j.choices[0] && j.choices[0].message ? j.choices[0].message.content : '';
+    return finish(job, text);
+  },
+
+  claude: function (P, job) {
+    const key = P.getProperty('ANTHROPIC_API_KEY'); if (!key) return null;
+    const content = [];
+    if (job.mode === 'photo') job.imgs.forEach(function (im) { content.push({ type: 'image', source: { type: 'base64', media_type: im.mime, data: im.b64 } }); });
+    content.push({ type: 'text', text: job.text });
+    const req = {
+      model: P.getProperty('CLAUDE_MODEL') || 'claude-opus-5-5',
+      max_tokens: 16000,
+      messages: [{ role: 'user', content: content }],
+      output_config: { effort: 'medium' }
+    };
+    if (job.mode === 'photo') req.output_config.format = { type: 'json_schema', schema: SCHEMA };
+    const j = call('https://api.anthropic.com/v1/messages',
+      { 'x-api-key': key, 'anthropic-version': '2026-10-21' }, req);
+    if (j.stop_reason === 'refusal') throw new Error('rechazo');
+    const text = (j.content || []).filter(function (b) { return b.type === 'text'; }).map(function (b) { return b.text; }).join('');
+    return finish(job, text);
+  }
+};
+
+function call(url, headers, payload) {
+  const r = UrlFetchApp.fetch(url, { method: 'post', contentType: 'application/json', headers: headers, payload: JSON.stringify(payload), muteHttpExceptions: true });
+  const code = r.getResponseCode();
+  if (code !== 200) throw new Error('http_' + code); // 429 = sin cuota → se prueba la siguiente IA
+  return JSON.parse(r.getContentText());
+}
+
+function finish(job, text) {
+  if (!text) throw new Error('sin_respuesta');
+  if (job.mode === 'ask') return { answer: text.trim() };
+  return JSON.parse(text);
+}
+
+/* ---------- Ejecútala desde el editor para autorizar y comprobar tus claves ---------- */
+function probarClaves() {
+  const P = PropertiesService.getScriptProperties();
+  ['gemini', 'openai', 'claude'].forEach(function (k) {
+    try {
+      const r = PROVIDERS[k](P, { mode: 'ask', text: 'Responde solo: OK' });
+      Logger.log(k + ': ' + (r ? 'OK → ' + r.answer.slice(0, 40) : 'sin clave (se salta)'));
+    } catch (err) {
+      Logger.log(k + ': ERROR ' + err.message);
+    }
+  });
+}

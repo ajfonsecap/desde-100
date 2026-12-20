@@ -1,41 +1,55 @@
-# Proxy de IA para fotos de comida (Gemini + Google Apps Script)
+# Proxy de IA: Gemini → ChatGPT → Claude (Google Apps Script)
 
-La app envía la foto del plato a **tu propio** script de Google. El script la pasa a **Gemini** con tu clave y devuelve el plato, kcal, macros y los gramos estimados de cada alimento. Tu clave de Gemini **nunca** está en la app ni en GitHub.
+La app envía la foto del plato (hasta 3 vistas) o una pregunta escrita a **tu propio** script de Google. El script prueba tus IAs **en orden** y, si una falla o se quedó sin cuota, pasa a la siguiente:
 
-Coste: Google AI Studio tiene un nivel gratuito con límites diarios; para unas pocas fotos al día suele bastar. Revisa los límites vigentes en AI Studio.
+1. **Gemini** (Google AI Studio, tiene nivel gratuito)
+2. **ChatGPT** (OpenAI)
+3. **Claude** (Anthropic)
 
-## 1. Clave de Gemini (5 min)
-1. Entra en **aistudio.google.com** con tu cuenta de Google.
-2. **Get API key → Create API key**. Cópiala (no la compartas con nadie).
+Solo necesitas las claves de las que quieras usar; las que falten se saltan. Tus claves **nunca** están en la app ni en GitHub: viven en las propiedades del script.
 
-## 2. Crear el script (5 min, mejor desde el PC)
-1. Entra en **script.google.com → Nuevo proyecto**. Ponle de nombre "Desde 100 IA".
-2. Borra lo que haya y pega todo el contenido de [`gemini-apps-script.gs`](gemini-apps-script.gs). Guarda (icono de disco).
-3. Engranaje **Configuración del proyecto → Propiedades del script → Añadir**:
-   - `GEMINI_API_KEY` = tu clave de Gemini
-   - `APP_TOKEN` = una contraseña larga inventada (ej. 20+ letras y números). La pondrás también en la app.
-   - (opcional) `GEMINI_MODEL` = otro modelo de Gemini si quieres cambiarlo; por defecto `gemini-flash-latest`.
-4. Vuelve al editor, elige la función **probarClave** y pulsa **Ejecutar**. Autoriza los permisos (es tu propio script). En el registro debe salir `200`.
+## 1. Claves (las que tengas)
+- **Gemini:** aistudio.google.com → *Get API key → Create API key*.
+- **ChatGPT:** platform.openai.com → *API keys → Create new secret key* (la API de OpenAI se paga aparte de ChatGPT Plus).
+- **Claude:** console.anthropic.com → *API Keys → Create Key* (la API se paga aparte de la suscripción de claude.ai).
+
+## 2. Crear el script (mejor desde el PC)
+1. **script.google.com → Nuevo proyecto**, nombre "Desde 100 IA".
+2. Pega todo el contenido de [`ia-apps-script.gs`](ia-apps-script.gs) y guarda.
+3. Engranaje **Configuración del proyecto → Propiedades del script**. Añade:
+
+| Propiedad | Valor |
+|---|---|
+| `APP_TOKEN` | **Obligatoria.** Una contraseña larga inventada (20+ caracteres). La misma va en la app. |
+| `GEMINI_API_KEY` | Tu clave de Gemini |
+| `OPENAI_API_KEY` | Tu clave de OpenAI |
+| `ANTHROPIC_API_KEY` | Tu clave de Anthropic |
+| `AI_ORDER` | Opcional. Por defecto `gemini,openai,claude`. Cambia el orden si quieres. |
+| `GEMINI_MODEL` / `OPENAI_MODEL` / `CLAUDE_MODEL` | Opcional. Por defecto `gemini-flash-latest`, `gpt-4o-mini` y `claude-opus-5-5`. Si un proveedor retira un modelo, pon aquí el nuevo nombre. |
+
+4. En el editor elige **probarClaves → Ejecutar**, autoriza los permisos (es tu propio script) y mira el registro: cada IA debe decir `OK` o `sin clave (se salta)`.
 
 ## 3. Publicarlo
-1. **Implementar → Nueva implementación → tipo: Aplicación web**.
-2. Ejecutar como: **Yo**. Quién tiene acceso: **Cualquier usuario**. (La contraseña `APP_TOKEN` es lo que impide que otros lo usen.)
-3. **Implementar** y copia la **URL de la aplicación web** (termina en `/exec`).
+**Implementar → Nueva implementación → Aplicación web**. Ejecutar como: **Yo**. Acceso: **Cualquier usuario** (el `APP_TOKEN` es lo que impide que otros lo usen). Copia la URL que termina en `/exec`.
 
 ## 4. Conectar la app
-En el iPhone: **Comidas → Ajustes de objetivos e IA de fotos**:
-- **URL de tu proxy de IA** → la URL `/exec`
-- **Clave de la app** → tu `APP_TOKEN`
+iPhone → **Comidas → Ajustes de objetivos e IA de fotos** → pega la URL `/exec` y tu `APP_TOKEN`.
 
-Luego: foto del plato → **✨ Analizar foto (Gemini)** → revisa → marca cuánto comiste (Probé / La mitad / Todo / Repetí).
+## Cómo se usa
+- **Foto del plato** → (opcional) elige el **tamaño del plato** o "No sé" para que lo deduzca → (opcional) **+ vista** para añadir hasta 2 fotos más del mismo plato (de lado o de cerca) → **✨ Analizar con IA**.
+- La IA devuelve el desglose por alimento con gramos y kcal. Si le falta un dato que cambia mucho la cuenta (aceite, salsa, relleno), **te hace una pregunta**: respóndela y pulsa **Recalcular**.
+- Marca **cuánto comiste** (Probé / La mitad / Todo / Repetí) y guarda.
+- **Pregúntale a la IA** (en Comidas): dudas de porciones sin balanza, qué pedir fuera de casa, etc.
+- La app muestra qué IA respondió (Gemini, ChatGPT o Claude).
 
-## Consejos para más precisión
-- Foto **desde arriba**, plato entero, con el **tenedor o la mano** al lado como referencia.
-- Si hay salsa, aceite o bebida, menciónalo en la nota antes de analizar.
-- La IA estima la ración completa con un error típico de ±20–30 %. Usa la báscula semanal y la cintura para ajustar el objetivo de kcal.
+## Precisión
+La IA estima la ración completa con un error típico de ±20–30 %. Mejora con: foto desde arriba + una de lado, el tenedor o la mano como referencia, y el tamaño del plato. Ajusta el objetivo con la báscula semanal y la cintura.
 
 ## Si cambias el código del script
-**Implementar → Gestionar implementaciones → editar → Versión: nueva**. Así la URL se mantiene.
+**Implementar → Gestionar implementaciones → editar → Versión: nueva** (la URL se mantiene).
 
 ## Privacidad
-Con la IA activada, la foto de la comida sale del teléfono hacia tu script y Gemini. Las fotos corporales de *Mi transformación* nunca se envían.
+Con la IA activada, las fotos de comida y tus preguntas salen del teléfono hacia tu script y la IA que responda. Las fotos corporales de *Mi transformación* nunca se envían.
+
+## Más adelante (otros usuarios)
+Para vender la app habrá que decidir entre: (a) que cada persona conecte sus propias claves, como ahora; o (b) un servidor propio de Desde 100 con cuentas, cuota por usuario y una sola clave por proveedor (pago por uso incluido en la suscripción). Este proxy ya define el contrato de datos que usaría ese servidor.
