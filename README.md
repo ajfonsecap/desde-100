@@ -118,4 +118,4 @@ Los valores son para la **ración completa**. La app aplica después la porción
 
 - [canvas-confetti](https://github.com/catdad/canvas-confetti) 1.9.4 (licencia ISC), copiada en `vendor/` para que funcione sin conexión.
 - Tipografía Plus Jakarta Sans (Google Fonts).
-- Portadas ilustradas generadas en código (SVG), sin fotos de stock. Las fotos corporales **no** van al repositorio: se guardan solo en el teléfono desde *Progreso → Mi transformación*.
+- Fotos de portada de [Unsplash](https://unsplash.com/?utm_source=desde_100&utm_medium=referral) (licencia Unsplash), cargadas desde su servidor con crédito al fotógrafo en pantalla; si no cargan, se ve una portada ilustrada en SVG. No hay ninguna clave de API en el código. Las fotos corporales **no** van al repositorio: se guardan solo en el teléfono desde *Progreso → Mi transformación*.

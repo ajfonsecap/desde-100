@@ -1,6 +1,6 @@
 /* Desde 100 — service worker: funciona sin conexión.
    Sube el número de VERSION cada vez que cambies index.html para forzar la actualización. */
-const VERSION = 'desde100-v5';
+const VERSION = 'desde100-v6';
 const SHELL = [
   './',
   './index.html',
@@ -29,7 +29,8 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return; // p. ej. la API de visión (POST) va siempre a la red
   const url = new URL(req.url);
   const isFont = /fonts\.(googleapis|gstatic)\.com$/.test(url.hostname);
-  if (url.origin !== location.origin && !isFont) return;
+  const isPhoto = url.hostname === 'images.unsplash.com'; // fotos de portada (Unsplash)
+  if (url.origin !== location.origin && !isFont && !isPhoto) return;
 
   // Página: red primero (para recibir actualizaciones), caché si no hay conexión
   if (req.mode === 'navigate') {

@@ -253,7 +253,10 @@ td.n,th.n{text-align:right}
 .tabs button.on svg{width:50px;height:50px;padding:12px;margin-top:-28px;border-radius:50%;background:var(--ac);color:var(--onac);box-shadow:0 8px 18px rgba(232,98,44,.35);flex:none}
 .tabs button.on{font-weight:700}
 .banner{position:relative;display:flex;flex-direction:column;justify-content:space-between;gap:28px;padding:14px 18px 16px;width:100%;border:0;border-radius:22px;overflow:hidden;min-height:210px;margin-bottom:16px;text-align:left;color:#fff;background:#222 center/cover no-repeat;box-shadow:0 10px 28px rgba(30,20,10,.18)}
-.banner::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0) 35%,rgba(0,0,0,.45))}
+.banner::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.25) 0%,rgba(0,0,0,.1) 35%,rgba(0,0,0,.78))}
+.banner.sm{min-height:170px;justify-content:flex-end}
+.cred{position:absolute;top:10px;right:12px;z-index:2;font-size:10.5px;color:rgba(255,255,255,.85)}.cred a,.cred2 a{color:inherit}
+.cred2{font-size:11px;color:var(--mu);margin:2px 0 0}
 .banner>div{position:relative;z-index:1}
 .banner small{font-weight:700;font-size:12px;letter-spacing:.04em;opacity:.9}.banner h2{color:#fff;font-size:24px;margin:2px 0 4px}.banner p{margin:0;font-size:13.5px;opacity:.9}
 .banner .chip{position:relative;align-self:flex-start;z-index:1;background:var(--ac);color:#fff;font-weight:700;font-size:12px;border-radius:99px;padding:4px 10px}
@@ -264,7 +267,7 @@ td.n,th.n{text-align:right}
 .camsq{width:52px;height:52px;border-radius:14px;border:0;background:var(--ac);color:#fff;display:grid;place-items:center;box-shadow:0 6px 14px rgba(232,98,44,.3)}.camsq svg{width:24px;height:24px}
 .hs{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -16px;padding:2px 16px 8px;scrollbar-width:none}.hs::-webkit-scrollbar{display:none}
 .dcard{flex:0 0 150px;scroll-snap-align:start;height:190px;border-radius:18px;border:0;padding:0;position:relative;overflow:hidden;color:#fff;text-align:left;background:#333 center/cover no-repeat}
-.dcard::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 45%,rgba(0,0,0,.5))}
+.dcard::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.1) 30%,rgba(0,0,0,.8))}
 .dcard.r{background-color:var(--kn)}
 .dcard div{position:absolute;left:12px;right:12px;bottom:12px;z-index:1}.dcard b{display:block;font-size:15px;line-height:1.2}.dcard small{font-size:12px;opacity:.9}
 .dcard .dd{position:absolute;top:10px;left:10px;z-index:1;background:rgba(255,255,255,.92);color:#222;font-weight:800;font-size:12px;border-radius:10px;padding:3px 8px}
@@ -734,7 +737,7 @@ function shiftDay(d,n){const [a,m,dd]=d.split('-').map(Number);const x=new Date(
 function renderCom(){
  const list=mealsOf(mday),t=tot(list),g=S.goal;
  const pct=(v,x)=>Math.min(100,Math.round(v/x*100))||0;
- let h=`<div class="daynav"><button data-md="-1" aria-label="Día anterior">‹</button><b>${dayLabel(mday)}</b><button data-md="1" aria-label="Día siguiente" ${mday>=today?'disabled style="opacity:.3"':''}>›</button></div>
+ let h=`<div class="banner sm" style='background-image:url("${phU('food',1000)}"), ${cover('r')}'><span class="cred">${credit('food')}</span><div><small>DIARIO DE COMIDAS</small><h2>Come bien, sin horarios</h2><p>Foto, porción y listo. Sin contar obsesivamente.</p></div></div><div class="daynav"><button data-md="-1" aria-label="Día anterior">‹</button><b>${dayLabel(mday)}</b><button data-md="1" aria-label="Día siguiente" ${mday>=today?'disabled style="opacity:.3"':''}>›</button></div>
  <div class="kcal"><small>Calorías del día (aprox.)</small><div class="big">${Math.round(t.kcal)} <span style="font-size:22px">/ ${g.kcal}</span></div><div class="track"><b style="width:${pct(t.kcal,g.kcal)}%"></b></div>
  <div class="mac"><div>Proteína ${Math.round(t.p)}/${g.p} g<i><b style="width:${pct(t.p,g.p)}%"></b></i></div><div>Carbos ${Math.round(t.c)}/${g.c} g<i><b style="width:${pct(t.c,g.c)}%"></b></i></div><div>Grasa ${Math.round(t.f)}/${g.f} g<i><b style="width:${pct(t.f,g.f)}%"></b></i></div></div>
  <small style="display:block;margin-top:10px;font-weight:500">${t.kcal>g.kcal?'Por encima del objetivo: compensa con proteína magra y verduras el resto del día.':g.p-t.p>0?'Te faltan ~'+Math.round(g.p-t.p)+' g de proteína.':'Objetivo de proteína cumplido.'}</small></div>
@@ -921,6 +924,14 @@ function cover(kind,v=0,ban=0){
  const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${P[0]}"/><stop offset=".6" stop-color="${P[1]}"/><stop offset="1" stop-color="${P[2]}"/></linearGradient><radialGradient id="r" cx=".85" cy=".1" r=".7"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs><rect width="320" height="200" fill="url(#g)"/><rect width="320" height="200" fill="url(#r)"/><circle cx="${40+v*60}" cy="190" r="90" fill="#fff" fill-opacity=".06"/><circle cx="300" cy="${20+v*20}" r="60" fill="#000" fill-opacity=".08"/><g transform="${ban===1?'translate(150 -14) scale(.62)':'translate(40 -36) scale(.74)'}">${art}</g></svg>`;
  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 }
+/* Fotos de Unsplash (licencia Unsplash): se cargan desde su servidor (hotlink) con crédito al fotógrafo.
+   Si no hay conexión ni caché, se ve la portada ilustrada de debajo. */
+const PH={"f": {"id": "m4Jqyv5VwqY", "u": "https://images.unsplash.com/photo-1734630341082-0fec0e10126c?ixid=M3wxMTY5MTUyfDB8MXxzZWFyY2h8Mnx8ZHVtYmJlbGxzJTIwZ3ltJTIwZGFya3xlbnwxfDB8fHwxNzk3NzU0NzExfDA&ixlib=rb-4.1.0", "n": "Jason Grant", "l": "https://unsplash.com/@jgrant1"}, "f2": {"id": "0OpVPmVS2vg", "u": "https://images.unsplash.com/photo-1685633224688-6a77675eb119?ixid=M3wxMTY5MTUyfDB8MXxzZWFyY2h8MTB8fGhvbWUlMjB3b3Jrb3V0JTIwZHVtYmJlbGxzfGVufDF8MHx8fDE3OTc3NTQ3MTF8MA&ixlib=rb-4.1.0", "n": "Ambitious Studio* | Rick Barrett", "l": "https://unsplash.com/@weareambitious"}, "r": {"id": "oP_RVBuY8fg", "u": "https://images.unsplash.com/photo-1786104135351-b183105df761?ixid=M3wxMTY5MTUyfDB8MXxzZWFyY2h8Nnx8ZWxsaXB0aWNhbCUyMHRyYWluZXJ8ZW58MXwwfHx8MTc5Nzc1NDcxMnww&ixlib=rb-4.1.0", "n": "HANS-Y", "l": "https://unsplash.com/@hansyvienna"}, "m": {"id": "EzAXxLsqgXQ", "u": "https://images.unsplash.com/photo-1767611102585-baf80e9be291?ixid=M3wxMTY5MTUyfDB8MXxzZWFyY2h8OXx8c3RyZXRjaGluZyUyMHlvZ2ElMjBtYXR8ZW58MXwwfHx8MTc5Nzc1NDcxMnww&ixlib=rb-4.1.0", "n": "Margaret Young", "l": "https://unsplash.com/@wildsoulmagsyogi"}, "food": {"id": "AiHJiRCwB3w", "u": "https://images.unsplash.com/photo-1547496502-affa22d38842?ixid=M3wxMTY5MTUyfDB8MXxzZWFyY2h8OHx8aGVhbHRoeSUyMG1lYWwlMjBib3dsfGVufDF8MHx8fDE3OTc3NTQ3MTN8MA&ixlib=rb-4.1.0", "n": "Yoav Aziz", "l": "https://unsplash.com/@yoavaziz"}, "d": {"id": "k1gJ1x8e81o", "u": "https://images.unsplash.com/photo-1758273239813-cecda76c6c19?ixid=M3wxMTY5MTUyfDB8MXxzZWFyY2h8M3x8cmVjb3ZlcnklMjByZXN0fGVufDF8MHx8fDE3OTc3NTQ3MTN8MA&ixlib=rb-4.1.0", "n": "Vitaly Gariev", "l": "https://unsplash.com/@silverkblack"}};
+const UTM='?utm_source=desde_100&utm_medium=referral';
+const phKey=(kind,v=0)=>kind==='f'?(v%2?'f2':'f'):kind;
+const phU=(k,w)=>`${PH[k].u}&w=${w}&q=72&fit=crop&auto=format`;
+const bgOf=(kind,v=0,ban=0)=>`url("${phU(phKey(kind,v),ban?1100:520)}"), ${cover(kind,v,ban)}`;
+const credit=(...ks)=>{const u=[...new Set(ks)];return `Fotos: ${u.map(k=>`<a href="${PH[k].l}${UTM}" target="_blank" rel="noopener">${esc(PH[k].n)}</a>`).join(', ')} en <a href="https://unsplash.com/${UTM}" target="_blank" rel="noopener">Unsplash</a>`};
 const dayKind=d=>d.type==='f'?'f':d.type==='d'?'d':(/movilidad/i.test(d.t)?'m':'r');
 function renderIni(){
  const t=tot(mealsOf(today)),g=S.goal,rem=Math.round(g.kcal-t.kcal),k=todayK(),td=D.find(x=>x.k===k),s=S.logs[sk(k)];
@@ -928,12 +939,13 @@ function renderIni(){
  let nx=td;if(td.type!=='f'){for(let i=1;i<7;i++){const d=D.find(x=>x.k===JS[(new Date().getDay()+i)%7]);if(d.type==='f'){nx=d;break}}}
  const nEx=nx.b.reduce((a,[,l])=>a+l.length,0);
  const ph=phase(week())[0],start=td.type==='d'?nx.k:k;
- let h=`<div class="banner" style='background-image:${cover(td.type==="r"?dayKind(td):"f",0,1)}'><span class="chip">Semana ${week()} · ${ph}</span><div><small>MI PLAN · RUTINA #1</small><h2>${td.type==='f'||td.type==='d'?esc(nx.t):esc(td.t)}</h2><p>${td.type==='f'||td.type==='d'?(td.type==='d'?'Próxima: '+DN[nx.k]+' · ':'')+esc(nx.s)+' · '+nEx+' ejercicios · ~'+nx.min+' min':esc(td.s)+' · ~'+td.min+' min'}</p><button class="go" data-start="${td.type==='r'?k:start}">${s?.done?'Repasar sesión':'Empezar'} ${IC.play}</button></div></div>
+ let h=`<div class="banner" style='background-image:${bgOf(td.type==="r"?dayKind(td):"f",0,1)}'><span class="cred">${credit(phKey(td.type==="r"?dayKind(td):"f"))}</span><span class="chip">Semana ${week()} · ${ph}</span><div><small>MI PLAN · RUTINA #1</small><h2>${td.type==='f'||td.type==='d'?esc(nx.t):esc(td.t)}</h2><p>${td.type==='f'||td.type==='d'?(td.type==='d'?'Próxima: '+DN[nx.k]+' · ':'')+esc(nx.s)+' · '+nEx+' ejercicios · ~'+nx.min+' min':esc(td.s)+' · ~'+td.min+' min'}</p><button class="go" data-start="${td.type==='r'?k:start}">${s?.done?'Repasar sesión':'Empezar'} ${IC.play}</button></div></div>
  <div class="sech" style="margin-top:4px"><h3>Tu progreso</h3><button class="lk" data-goview="pro">Ver todo</button></div>
  <div class="trio">${[['w','kg','Peso',TI.w],['fat','%','Grasa',TI.fat],['mus','%','Músculo',TI.mus]].map(([f,u,n,ic])=>{const x=latest(f);return `<div><span class="ic">${ic}</span><b>${x?fmt(x[f]):'–'}<small> ${u}</small></b><small>${n}</small></div>`}).join('')}</div>
  <p class="mut" style="margin:6px 0 0;font-size:12.5px">${lw?'Último registro: '+lw.d.split('-').reverse().join('/')+(lw.src?' · '+esc(lw.src):''):'Añade tu primer pesaje en Progreso.'}</p>
  <div class="sech"><h3>Tu semana</h3><button class="lk" data-gosub="sem">Ver plan</button></div>
- <div class="hs">${D.map(d=>{const done=S.logs[sk(d.k)]?.done;return `<button class="dcard ${d.type} ${d.k===k?'td':''}" data-day="${d.k}" style='background-image:${cover(dayKind(d),D.indexOf(d)%3)}'><span class="dd">${d.k===k?'Hoy':DN[d.k]}${done?' ✓':''}</span><div><b>${esc(d.t)}</b><small>${d.min?'~'+d.min+' min':'Recupera'}</small></div></button>`}).join('')}</div>
+ <div class="hs">${D.map(d=>{const done=S.logs[sk(d.k)]?.done;return `<button class="dcard ${d.type} ${d.k===k?'td':''}" data-day="${d.k}" style='background-image:${bgOf(dayKind(d),D.indexOf(d))}'><span class="dd">${d.k===k?'Hoy':DN[d.k]}${done?' ✓':''}</span><div><b>${esc(d.t)}</b><small>${d.min?'~'+d.min+' min':'Recupera'}</small></div></button>`}).join('')}</div>
+ <p class="cred2">${credit(...D.map(d=>phKey(dayKind(d),D.indexOf(d))))}</p>
  ${tfHome()}
  <div class="sech"><h3>Calorías de hoy</h3><button class="lk" data-goview="com">Diario</button></div>
  <div class="card"><div class="ring"><div class="rw">${ringSVG(t.kcal,g.kcal)}<div><b>${Math.abs(rem)}</b><small>kcal ${rem>=0?'restantes':'de más'}</small></div></div>
