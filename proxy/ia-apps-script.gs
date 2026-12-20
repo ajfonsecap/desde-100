@@ -119,7 +119,9 @@ function scalePush(P, b) {
 /* Pasos del día (Salud → atajo «Enviar pasos») */
 function stepsMap(P) { try { return JSON.parse(P.getProperty('STEPS') || '{}'); } catch (e) { return {}; } }
 function stepsPush(P, b) {
-  const n = scaleNum(b.steps);
+  // "8.432", "8 432" u "8,432" (separador de miles) → 8432; "8432,5" → 8433
+  const raw = String(b.steps === undefined || b.steps === null ? '' : b.steps).trim();
+  const n = /^\d+[.,]\d{1,2}$/.test(raw) ? Math.round(parseFloat(raw.replace(',', '.'))) : (raw.replace(/\D/g, '') ? parseInt(raw.replace(/\D/g, ''), 10) : null);
   if (n === null || n < 0 || n > 100000) return { error: 'pasos_invalidos' };
   let dt = b.date ? new Date(b.date) : new Date();
   if (isNaN(dt.getTime())) dt = new Date();
