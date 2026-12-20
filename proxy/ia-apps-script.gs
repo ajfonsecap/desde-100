@@ -61,7 +61,8 @@ function doPost(e) {
     const body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     if (body.token !== P.getProperty('APP_TOKEN')) return out({ error: 'no_autorizado' });
     if (body.mode === 'scale_push') return out(scalePush(P, body));
-    if (body.mode === 'scale_pull') return out({ ok: true, items: scaleList(P) });
+    if (body.mode === 'steps_push') return out(stepsPush(P, body));
+    if (body.mode === 'scale_pull') return out({ ok: true, items: scaleList(P), steps: stepsMap(P), tmb: scaleNum(P.getProperty('TMB')) });
 
     const job = buildJob(body);
     if (job.error) return out(job);
@@ -101,11 +102,29 @@ function scalePush(P, b) {
   let dt = b.date ? new Date(b.date) : new Date();
   if (isNaN(dt.getTime())) dt = new Date();
   const d = Utilities.formatDate(dt, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  const tmb = scaleNum(b.tmb);
+  if (tmb !== null && tmb > 800 && tmb < 5000) P.setProperty('TMB', String(Math.round(tmb)));
   const item = { id: d + '|' + w, d: d, w: w, fat: bf, lean: lean, bmi: bmi, at: Date.now() };
   const L = scaleList(P).filter(function (x) { return x.id !== item.id; });
   L.push(item);
   P.setProperty('SCALE', JSON.stringify(L.slice(-40)));
   return { ok: true, guardado: item };
+}
+
+/* Pasos del día (Salud → atajo «Enviar pasos») */
+function stepsMap(P) { try { return JSON.parse(P.getProperty('STEPS') || '{}'); } catch (e) { return {}; } }
+function stepsPush(P, b) {
+  const n = scaleNum(b.steps);
+  if (n === null || n < 0 || n > 100000) return { error: 'pasos_invalidos' };
+  let dt = b.date ? new Date(b.date) : new Date();
+  if (isNaN(dt.getTime())) dt = new Date();
+  const d = Utilities.formatDate(dt, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  const M = stepsMap(P);
+  M[d] = Math.round(n);
+  const keep = Object.keys(M).sort().slice(-45), out2 = {};
+  keep.forEach(function (k) { out2[k] = M[k]; });
+  P.setProperty('STEPS', JSON.stringify(out2));
+  return { ok: true, guardado: { d: d, pasos: out2[d] } };
 }
 
 function doGet() { return out({ ok: true, servicio: 'desde100-ia' }); }

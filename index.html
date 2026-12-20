@@ -592,7 +592,7 @@ const DEF_EQ={handle:2,bar:3,plates:[[1.25,4],[2.5,4],[5,4]],blue:3,blueN:3,ell:
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S||typeof S!=='object')S={};
-function norm(){S.logs=S.logs||{};S.start=S.start||today;S.height=S.height||177;S.body=S.body||[{d:today,w:100,c:107,init:1}];S.eq=S.eq||JSON.parse(JSON.stringify(DEF_EQ));S.meals=S.meals||[];S.goal=S.goal||{kcal:2300,p:150,c:220,f:75};S.api=S.api||{url:''};S.user=S.user||{name:''};S.ch=S.ch||{days:['lun','mie','vie']};S.gym=S.gym||{};S.nt=S.nt||{r:{},x:{}};S.gymN=S.gymN||{};S.fav=S.fav||[];S.th=S.th||'light';S.tf=S.tf||[];if(S.eq.blue===1&&!S.eqMig){S.eq.blue=3}S.eqMig=1;if(S.body.length===1&&S.body[0].init&&S.body[0].w===100&&S.body[0].fat==null)S.body=[{d:'2026-12-07',w:102,c:107,fat:33,mus:29,init:1,src:'análisis del gimnasio'}]}
+function norm(){S.logs=S.logs||{};S.start=S.start||today;S.height=S.height||177;S.body=S.body||[{d:today,w:100,c:107,init:1}];S.eq=S.eq||JSON.parse(JSON.stringify(DEF_EQ));S.meals=S.meals||[];S.goal=S.goal||{kcal:2300,p:150,c:220,f:75};S.api=S.api||{url:''};S.user=S.user||{name:''};S.ch=S.ch||{days:['lun','mie','vie']};S.gym=S.gym||{};S.nt=S.nt||{r:{},x:{}};S.steps=S.steps||{};if(S.goal.auto==null)S.goal.auto=true;S.gymN=S.gymN||{};S.fav=S.fav||[];S.th=S.th||'light';S.tf=S.tf||[];if(S.eq.blue===1&&!S.eqMig){S.eq.blue=3}S.eqMig=1;if(S.body.length===1&&S.body[0].init&&S.body[0].w===100&&S.body[0].fat==null)S.body=[{d:'2026-12-07',w:102,c:107,fat:33,mus:29,init:1,src:'análisis del gimnasio'}]}
 norm();
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('No hay espacio para guardar. Borra fotos antiguas.')}};
 save();
@@ -731,6 +731,13 @@ async function askAI(q){
  if(!r.ok)throw new Error('HTTP '+r.status);const j=await r.json();if(j.error)throw new Error(j.error);return{answer:String(j.answer||''),prov:j.provider||''};
 }
 /* Báscula: Femmto → Salud → Atajo del iPhone → proxy → aquí */
+/* Objetivo de calorías: metabolismo basal (Femmto) × 1,2 + pasos + entreno − 500, nunca por debajo del basal */
+const STEP_GOAL=8000;let goalOpen=false;
+function tmbOf(){if(S.goal.bmr>800)return S.goal.bmr;const l=latest('lean');return l?Math.round(370+21.6*l.lean):null}
+function stepK(d){const n=S.steps[d]||0,w=(latest('w')||{w:100}).w;return Math.round(Math.max(0,n-3000)*w*0.0004)}
+function trainK(d){return trained(d)?180:0}
+function goalK(d){d=d||today;const t=tmbOf();if(!S.goal.auto||!t)return S.goal.kcal;return Math.round(Math.max(t,t*1.2+stepK(d)+trainK(d)-500)/10)*10}
+function goalWhy(d){const t=tmbOf();if(!S.goal.auto||!t)return 'Objetivo fijo (manual).';const b=Math.round(t*1.2),sk=stepK(d),tk=trainK(d),raw=b+sk+tk-500;return `Basal ${t}${S.goal.bmr>800?'':' (estimado)'} · gasto base ${b} + pasos ${sk} + entreno ${tk} − 500 de déficit${raw<t?' → mínimo tu basal':''}`}
 let scaleT=0;
 async function scaleSync(force){
  const url=(S.api.url||'').trim();if(!url||!S.api.token)return;
@@ -738,13 +745,16 @@ async function scaleSync(force){
  try{
   const r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({mode:'scale_pull',token:S.api.token})});
   if(!r.ok)return;const j=await r.json();if(!j.ok||!Array.isArray(j.items))return;
-  S.scale=S.scale||{};let last=null;
+  S.scale=S.scale||{};let last=null,stc=0;
+   if(j.steps&&typeof j.steps==='object')Object.keys(j.steps).forEach(d=>{const n=+j.steps[d];if(n>=0&&n!==S.steps[d]){S.steps[d]=n;stc=1}});
+   if(j.tmb>800&&!S.goal.bmrManual&&j.tmb!==S.goal.bmr){S.goal.bmr=j.tmb;stc=1}
   j.items.forEach(m=>{if(!m||!m.id||S.scale[m.id]||typeof m.w!=='number')return;
    let b=S.body.find(x=>x.d===m.d&&!x.init);
    if(!b){S.body=S.body.filter(x=>!(x.d===m.d&&x.init));b={d:m.d};S.body.push(b)}
    b.w=m.w;if(m.fat!=null)b.fat=m.fat;if(m.lean!=null)b.lean=m.lean;if(m.bmi!=null)b.bmi=m.bmi;b.src='bascula';
    S.scale[m.id]=Date.now();last=m});
-  if(last){save();renderHdr();if(R[view]&&!document.getElementById('sheet').classList.contains('on'))R[view]();toast('Báscula: '+String(last.w).replace('.',',')+' kg'+(last.fat!=null?' · grasa '+String(last.fat).replace('.',',')+' %':'')+' importado')}
+  if(stc&&!last){save();if(R[view]&&!document.getElementById('sheet').classList.contains('on'))R[view]()}
+   if(last){save();renderHdr();if(R[view]&&!document.getElementById('sheet').classList.contains('on'))R[view]();toast('Báscula: '+String(last.w).replace('.',',')+' kg'+(last.fat!=null?' · grasa '+String(last.fat).replace('.',',')+' %':'')+' importado')}
  }catch(e){}
 }
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')scaleSync()});
@@ -765,7 +775,7 @@ const hhmm=ts=>{const d=new Date(ts);return String(d.getHours()).padStart(2,'0')
 const dayLabel=d=>{if(d===today)return'Hoy';const y=new Date();y.setDate(y.getDate()-1);if(d===dk(y))return'Ayer';const [a,m,dd]=d.split('-');return `${dd}/${m}/${a}`};
 function shiftDay(d,n){const [a,m,dd]=d.split('-').map(Number);const x=new Date(a,m-1,dd);x.setDate(x.getDate()+n);return dk(x)}
 function renderCom(){
- const list=mealsOf(mday),t=tot(list),g=S.goal;
+ const list=mealsOf(mday),t=tot(list),g={...S.goal,kcal:goalK(mday)};
  const pct=(v,x)=>Math.min(100,Math.round(v/x*100))||0;
  let h=`<div class="banner sm" style='background-image:url("${phU('food',1000)}"), ${cover('r')}'><span class="cred">${credit('food')}</span><div><small>DIARIO DE COMIDAS</small><h2>Come bien, sin horarios</h2><p>Foto, porción y listo. Sin contar obsesivamente.</p></div></div><div class="daynav"><button data-md="-1" aria-label="Día anterior">‹</button><b>${dayLabel(mday)}</b><button data-md="1" aria-label="Día siguiente" ${mday>=today?'disabled style="opacity:.3"':''}>›</button></div>
  <div class="kcal"><small>Calorías del día (aprox.)</small><div class="big">${Math.round(t.kcal)} <span style="font-size:22px">/ ${g.kcal}</span></div><div class="track"><b style="width:${pct(t.kcal,g.kcal)}%"></b></div>
@@ -774,9 +784,12 @@ function renderCom(){
  <div class="acts" style="margin-bottom:12px"><button class="btn p" id="addph" style="flex:1">${IC.cam} Foto de comida</button><button class="btn" id="addnp">Sin foto</button></div>`;
  h+=list.length?list.map(m=>{const k=pm(m.por);return `<button class="meal" data-meal="${m.id}"><span class="ph" ${m.img?`data-img="${m.id}"`:''}>${m.img?'':'sin foto'}</span><span><span class="t">${hhmm(m.ts)} · ${(m.tags||[]).map(x=>`<span class="pill">${esc(x)}</span>`).join('')}${m.src!=='manual'?'<span class="pill est">estimación</span>':''}</span><h4>${esc(m.name||'Comida')}</h4><span class="k">${Math.round(m.kcal*k)} kcal</span> <span class="t">P ${Math.round(m.p*k)} · C ${Math.round(m.c*k)} · G ${Math.round(m.f*k)} · ${esc((PORC.find(p=>p[0]===m.por)||PORC[2])[1])}</span>${m.note?`<span class="t" style="display:block">${esc(m.note)}</span>`:''}</span></button>`}).join(''):'<div class="card"><p>Aún no hay comidas este día. Haz una foto antes de comer: la hora se guarda sola. No hay horarios fijos.</p></div>';
  h+=`<div class="card" style="margin-top:12px"><h3>Pregúntale a la IA</h3><p class="mut" style="margin:4px 0 8px">Porciones sin balanza, qué pedir fuera de casa, cómo llegar a tu proteína…</p><label class="fld"><textarea id="aiq" rows="2" placeholder="Ej. ¿Cuánto arroz es una porción si no tengo balanza?"></textarea></label><button class="btn p w" id="aiask" style="margin-top:8px">Preguntar</button><div id="aians" class="mut" style="margin-top:8px;white-space:pre-wrap"></div></div>`;
- h+=`<details class="card" style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Ajustes de objetivos e IA de fotos</summary>
- <div class="grid4"><label class="fld">kcal<input inputmode="numeric" id="g_kcal" value="${g.kcal}"></label><label class="fld">Prot. g<input inputmode="numeric" id="g_p" value="${g.p}"></label><label class="fld">Carb. g<input inputmode="numeric" id="g_c" value="${g.c}"></label><label class="fld">Grasa g<input inputmode="numeric" id="g_f" value="${g.f}"></label></div>
- <p class="mut">Punto de partida: ~2.300 kcal y 150 g de proteína (déficit moderado para ~100 kg). Si en 2 semanas el peso y el % de grasa no bajan, resta 150 kcal.</p>
+ h+=`<details class="card" style="margin-top:12px" ${goalOpen?'open':''}><summary style="cursor:pointer;font-weight:600">Ajustes de objetivos e IA de fotos</summary>
+ <label class="chk" style="display:flex;gap:8px;align-items:center;margin:6px 0 8px"><input type="checkbox" id="gauto" ${S.goal.auto?'checked':''}> Calorías automáticas (metabolismo + pasos + entreno)</label>
+ <label class="fld" style="margin-bottom:8px">Metabolismo basal de Femmto (kcal/día)<input inputmode="numeric" id="gbmr" placeholder="Ej. 1979" value="${S.goal.bmr||''}"></label>
+ <p class="mut" style="margin:0 0 8px">${esc(goalWhy(mday))}</p>
+ <div class="grid4"><label class="fld">kcal${S.goal.auto&&tmbOf()?' (auto)':''}<input inputmode="numeric" id="g_kcal" value="${g.kcal}" ${S.goal.auto&&tmbOf()?'disabled':''}></label><label class="fld">Prot. g<input inputmode="numeric" id="g_p" value="${g.p}"></label><label class="fld">Carb. g<input inputmode="numeric" id="g_c" value="${g.c}"></label><label class="fld">Grasa g<input inputmode="numeric" id="g_f" value="${g.f}"></label></div>
+ <p class="mut">Con el modo automático, tu objetivo sube los días que caminas más o entrenas, y nunca baja de tu metabolismo basal. Si en 2 semanas el peso y el % de grasa no bajan, desactívalo y fija 150 kcal menos.</p>
  <label class="fld" style="margin-top:8px">URL de tu proxy de IA (Gemini)<input id="apiurl" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(S.api.url)}"></label>
  <label class="fld" style="margin-top:8px">Clave de la app (APP_TOKEN del proxy)<input id="apitok" type="password" autocomplete="off" placeholder="La contraseña que pusiste en el script" value="${esc(S.api.token||'')}"></label>
  <p class="mut">Se guardan solo en este teléfono. Cómo crear el proxy con tu Gemini: carpeta <b>proxy/</b> del repositorio. Sin proxy, se usan plantillas de platos.</p></details>`;
@@ -930,6 +943,13 @@ function renderHdr(){
  const n=notes().filter(x=>!S.nt.r[x[3]]).length,b=document.getElementById('nb');b.hidden=!n;b.textContent=n;
 }
 function ringSVG(v,max){const r=50,c=2*Math.PI*r,p=Math.min(1,max?v/max:0);return `<svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="${r}" fill="none" style="stroke:var(--ln)" stroke-width="10"/><circle cx="60" cy="60" r="${r}" fill="none" stroke="${v>max?'#ff5f6d':'#7fdcb5'}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${c*p} ${c}" transform="rotate(-90 60 60)"/></svg>`}
+function stepsCard(){
+ const n=S.steps[today],w=(latest('w')||{w:100}).w,kc=Math.round((n||0)*w*0.0004),p=Math.min(100,Math.round((n||0)/STEP_GOAL*100));
+ return `<div class="card"><div class="h2r"><h3 style="margin:0">${n!=null?n.toLocaleString('es-CO'):'–'} <small class="mut" style="font-size:14px;font-weight:600">/ ${STEP_GOAL.toLocaleString('es-CO')} pasos</small></h3><span class="pill">${p}%</span></div>
+ <div class="track" style="margin:10px 0 8px"><b style="width:${p}%"></b></div>
+ <p class="mut" style="margin:0 0 8px">${n!=null?`≈ ${kc} kcal caminando${stepK(today)&&S.goal.auto&&tmbOf()?` · suman +${stepK(today)} kcal a tu objetivo (lo que pasa de 3.000)`:''}${trained(today)?' · entreno de hoy +180 kcal':''}.`:'Llegan solos desde Salud con el atajo «Enviar pasos», o escríbelos aquí.'} ${n>=STEP_GOAL?'Meta cumplida ✓':''}</p>
+ <label class="fld">Pasos de hoy<input inputmode="numeric" id="stepsin" placeholder="Ej. 6500" value="${n!=null?n:''}"></label></div>`;
+}
 function retoCard(full){
  const r=retoStats();
  const dots=WK.map((k,i)=>{const d=shiftDay(mondayOf(today),i);return `<span class="wd ${S.ch.days.includes(k)?'pl':''} ${trained(d)?'tr':''} ${d===today?'td':''}">${DN[k].slice(0,2)}</span>`}).join('');
@@ -970,7 +990,7 @@ const bgOf=(kind,v=0,ban=0)=>`url("${phU(phKey(kind,v),ban?1100:520)}"), ${cover
 const credit=(...ks)=>{const u=[...new Set(ks)];return `Fotos: ${u.map(k=>`<a href="${PH[k].l}${UTM}" target="_blank" rel="noopener">${esc(PH[k].n)}</a>`).join(', ')} en <a href="https://unsplash.com/${UTM}" target="_blank" rel="noopener">Unsplash</a>`};
 const dayKind=d=>d.type==='f'?'f':d.type==='d'?'d':(/movilidad/i.test(d.t)?'m':'r');
 function renderIni(){
- const t=tot(mealsOf(today)),g=S.goal,rem=Math.round(g.kcal-t.kcal),k=todayK(),td=D.find(x=>x.k===k),s=S.logs[sk(k)];
+ const t=tot(mealsOf(today)),g={...S.goal,kcal:goalK(today)},rem=Math.round(g.kcal-t.kcal),k=todayK(),td=D.find(x=>x.k===k),s=S.logs[sk(k)];
  const lw=latest('w'),lf=latest('fat'),lm=latest('mus');
  let nx=td;if(td.type!=='f'){for(let i=1;i<7;i++){const d=D.find(x=>x.k===JS[(new Date().getDay()+i)%7]);if(d.type==='f'){nx=d;break}}}
  const nEx=nx.b.reduce((a,[,l])=>a+l.length,0);
@@ -983,9 +1003,12 @@ function renderIni(){
  <div class="hs">${D.map(d=>{const done=S.logs[sk(d.k)]?.done;return `<button class="dcard ${d.type} ${d.k===k?'td':''}" data-day="${d.k}" style='background-image:${bgOf(dayKind(d),D.indexOf(d))}'><span class="dd">${d.k===k?'Hoy':DN[d.k]}${done?' ✓':''}</span><div><b>${esc(d.t)}</b><small>${d.min?'~'+d.min+' min':'Recupera'}</small></div></button>`}).join('')}</div>
  <p class="cred2">${credit(...D.map(d=>phKey(dayKind(d),D.indexOf(d))))}</p>
  ${tfHome()}
+ <div class="sech"><h3>Movimiento de hoy</h3></div>
+ ${stepsCard()}
  <div class="sech"><h3>Calorías de hoy</h3><button class="lk" data-goview="com">Diario</button></div>
  <div class="card"><div class="ring"><div class="rw">${ringSVG(t.kcal,g.kcal)}<div><b>${Math.abs(rem)}</b><small>kcal ${rem>=0?'restantes':'de más'}</small></div></div>
  <div class="rows"><div><span>Calorías diarias</span><b>${g.kcal}</b></div><div><span>Consumidas</span><b>${Math.round(t.kcal)}</b></div><div><span>Proteína</span><b>${Math.round(t.p)}/${g.p} g</b></div><div><span>Registros</span><b>${mealsOf(today).length}</b></div></div></div>
+ <p class="mut" style="margin:10px 0 0;font-size:12.5px">${esc(goalWhy(today))}</p>
  <button class="btn p w" id="addph2" style="margin-top:12px">${IC.cam} Foto de comida</button></div>`;
  h+=` ${retoCard(false)}
  <div class="sech"><h3>Potencia tu entrenamiento</h3></div>
@@ -1319,6 +1342,8 @@ document.addEventListener('input',e=>{
  if(t.id==='bh'){const v=parseInt(t.value);if(v>120&&v<230){S.height=v;save()}}
  if(t.dataset.eq){const v=num(t.value);if(!isNaN(v)&&v>=0){S.eq[t.dataset.eq]=v;save();refreshKg()}}
  if(t.dataset.pl){const v=num(t.value);if(!isNaN(v)&&v>=0){S.eq.plates[+t.dataset.pl][+t.dataset.pf]=v;save();refreshKg()}}
+ if(t.id==='gbmr'){const v=parseInt(t.value);if(v>800&&v<5000){S.goal.bmr=v;S.goal.bmrManual=1;save()}else if(!t.value.trim()){delete S.goal.bmr;delete S.goal.bmrManual;save()}}
+ if(t.id==='stepsin'){const v=parseInt(String(t.value).replace(/\D/g,''));if(v>=0&&v<100000){S.steps[today]=v;save()}else if(!t.value.trim()){delete S.steps[today];save()}}
  if(/^g_/.test(t.id)){const v=parseInt(t.value);if(v>0){S.goal[t.id.slice(2)]=v;save()}}
  if(t.id==='apiurl'){S.api.url=t.value.trim();save()}
  if(t.id==='apitok'){S.api.token=t.value.trim();save()}
@@ -1333,9 +1358,11 @@ document.addEventListener('change',e=>{
  if(t.dataset.cl){let st={};try{st=JSON.parse(localStorage.getItem(KEY+'_cl')||'{}')}catch(x){}st[t.dataset.cl]=t.checked;try{localStorage.setItem(KEY+'_cl',JSON.stringify(st))}catch(x){}}
  if(t.id==='bh')renderPro();
  if(t.id==='ellsw'){S.eq.ell=t.checked?1:0;save()}
+ if(t.id==='gauto'){S.goal.auto=t.checked;save()}
  if(t.id==='gymchk'){S.gym[t.dataset.d]=t.checked?1:0;save();renderHdr();if(view==='pro')renderPro()}
  if(t.id==='thsw'){S.th=t.value;save();applyTheme()}
- if(/^g_/.test(t.id)&&view==='com')renderCom();
+ if((/^g_/.test(t.id)||t.id==='gbmr'||t.id==='gauto')&&view==='com'){goalOpen=true;const y=scrollY;renderCom();scrollTo(0,y)}
+ if(t.id==='stepsin'&&view==='ini')renderIni();
 });
 
 /* =====================================================================
