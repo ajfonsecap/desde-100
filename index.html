@@ -724,11 +724,12 @@ function shrink(file,max=640,q=.72){return new Promise((res,rej)=>{const url=URL
 async function estimateFromPhoto(dataUrl,ctx={}){
  const url=(S.api.url||'').trim();
  if(!url)throw new Error('NO_API');
- const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({image:dataUrl,locale:'es',...ctx})});
+ /* text/plain evita la petición previa CORS (necesario para Google Apps Script) */
+ const r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({image:dataUrl,locale:'es',token:S.api.token||'',...ctx})});
  if(!r.ok)throw new Error('HTTP '+r.status);
- const j=await r.json();
+ const j=await r.json();if(j.error)throw new Error(j.error);
  const n=v=>Math.max(0,Math.round(+v||0));
- return {name:String(j.name||'Plato'),kcal:n(j.kcal),p:n(j.protein??j.p),c:n(j.carbs??j.c),f:n(j.fat??j.f),conf:+j.confidence||null};
+ return {name:String(j.name||'Plato'),kcal:n(j.kcal),p:n(j.protein??j.p),c:n(j.carbs??j.c),f:n(j.fat??j.f),conf:j.confidence??null,items:Array.isArray(j.items)?j.items:[],tip:j.tip||''};
 }
 const mealsOf=d=>S.meals.filter(m=>m.d===d).sort((a,b)=>a.ts-b.ts);
 const tot=list=>list.reduce((a,m)=>{const k=pm(m.por);a.kcal+=m.kcal*k;a.p+=m.p*k;a.c+=m.c*k;a.f+=m.f*k;return a},{kcal:0,p:0,c:0,f:0});
@@ -744,11 +745,12 @@ function renderCom(){
  <small style="display:block;margin-top:10px;font-weight:500">${t.kcal>g.kcal?'Por encima del objetivo: compensa con proteína magra y verduras el resto del día.':g.p-t.p>0?'Te faltan ~'+Math.round(g.p-t.p)+' g de proteína.':'Objetivo de proteína cumplido.'}</small></div>
  <div class="acts" style="margin-bottom:12px"><button class="btn p" id="addph" style="flex:1">${IC.cam} Foto de comida</button><button class="btn" id="addnp">Sin foto</button></div>`;
  h+=list.length?list.map(m=>{const k=pm(m.por);return `<button class="meal" data-meal="${m.id}"><span class="ph" ${m.img?`data-img="${m.id}"`:''}>${m.img?'':'sin foto'}</span><span><span class="t">${hhmm(m.ts)} · ${(m.tags||[]).map(x=>`<span class="pill">${esc(x)}</span>`).join('')}${m.src!=='manual'?'<span class="pill est">estimación</span>':''}</span><h4>${esc(m.name||'Comida')}</h4><span class="k">${Math.round(m.kcal*k)} kcal</span> <span class="t">P ${Math.round(m.p*k)} · C ${Math.round(m.c*k)} · G ${Math.round(m.f*k)} · ${esc((PORC.find(p=>p[0]===m.por)||PORC[2])[1])}</span>${m.note?`<span class="t" style="display:block">${esc(m.note)}</span>`:''}</span></button>`}).join(''):'<div class="card"><p>Aún no hay comidas este día. Haz una foto antes de comer: la hora se guarda sola. No hay horarios fijos.</p></div>';
- h+=`<details class="card" style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Ajustes de objetivos y API de visión</summary>
+ h+=`<details class="card" style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Ajustes de objetivos e IA de fotos</summary>
  <div class="grid4"><label class="fld">kcal<input inputmode="numeric" id="g_kcal" value="${g.kcal}"></label><label class="fld">Prot. g<input inputmode="numeric" id="g_p" value="${g.p}"></label><label class="fld">Carb. g<input inputmode="numeric" id="g_c" value="${g.c}"></label><label class="fld">Grasa g<input inputmode="numeric" id="g_f" value="${g.f}"></label></div>
  <p class="mut">Punto de partida: ~2.300 kcal y 150 g de proteína (déficit moderado para ~100 kg). Si en 2 semanas la báscula y la cintura no bajan, resta 150 kcal.</p>
- <label class="fld" style="margin-top:8px">URL de tu API de visión (proxy propio)<input id="apiurl" inputmode="url" placeholder="https://tu-proxy.workers.dev/estimar" value="${esc(S.api.url)}"></label>
- <p class="mut">Sin API, la estimación se hace con plantillas de platos. Formato de la API en el README del repositorio.</p></details>`;
+ <label class="fld" style="margin-top:8px">URL de tu proxy de IA (Gemini)<input id="apiurl" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(S.api.url)}"></label>
+ <label class="fld" style="margin-top:8px">Clave de la app (APP_TOKEN del proxy)<input id="apitok" type="password" autocomplete="off" placeholder="La contraseña que pusiste en el script" value="${esc(S.api.token||'')}"></label>
+ <p class="mut">Se guardan solo en este teléfono. Cómo crear el proxy con tu Gemini: carpeta <b>proxy/</b> del repositorio. Sin proxy, se usan plantillas de platos.</p></details>`;
  document.getElementById('v-com').innerHTML=h;
  document.querySelectorAll('#v-com [data-img]').forEach(async el=>{const src=await imgGet(el.dataset.img);if(src&&el.isConnected){const im=document.createElement('img');im.src=src;im.alt='';im.className='ph';el.replaceWith(im)}});
 }
@@ -770,8 +772,8 @@ function mealSheet(){
  <div class="grid2"><label class="fld">Hora<input type="time" id="m_time" value="${tv}"></label><label class="fld">Nombre del plato<input id="m_name" value="${esc(m.name)}" placeholder="Ej. arroz con pollo"></label></div>
  <div class="sec" style="margin-top:12px"><b style="font-size:14px">Etiquetas</b><div class="chips">${[...TAGS,...extra].map(x=>`<button class="sm ${m.tags.includes(x)?'on':''}" data-tag="${esc(x)}">${esc(x)}</button>`).join('')}</div>
  <div class="grid2" style="grid-template-columns:minmax(0,1fr) auto"><label class="fld"><input id="m_newtag" placeholder="Otra etiqueta (ej. Cumpleaños)" aria-label="Otra etiqueta"></label><button class="btn" id="m_addtag">Añadir</button></div></div>
- <div class="sec"><b style="font-size:14px">1 · Estimación automática por foto</b>
- <button class="btn p w" id="m_auto" style="margin-top:8px" ${m._data?'':'disabled'}>Estimar desde la foto</button><p class="mut" id="m_autom">${S.api.url?'Se enviará la foto a tu API de visión.':'No hay API de visión conectada: usa las plantillas de abajo (o configúrala en Ajustes).'}</p>
+ <div class="sec"><b style="font-size:14px">1 · Analizar la foto con IA</b>
+ <button class="btn p w" id="m_auto" style="margin-top:8px" ${m._data?'':'disabled'}>✨ Analizar foto (Gemini)</button><p class="mut" id="m_autom">${S.api.url?'La IA reconoce cada alimento y estima los gramos de la ración completa.':'Conecta tu proxy de Gemini en Comidas → Ajustes. Mientras tanto, usa las plantillas de abajo.'}</p><div id="m_items"></div>
  <b style="font-size:14px">O elige el plato más parecido</b><div class="presets">${PRESETS.map((p,i)=>`<button data-pre="${i}">${esc(p[0])}<small>${p[1]} kcal · P${p[2]} C${p[3]} G${p[4]}</small></button>`).join('')}</div></div>
  <div class="sec"><b style="font-size:14px">2 · Ración completa (ajusta si hace falta)</b><div class="grid4"><label class="fld">kcal<input inputmode="numeric" id="m_kcal" value="${m.kcal||''}"></label><label class="fld">Prot. g<input inputmode="numeric" id="m_p" value="${m.p||''}"></label><label class="fld">Carb. g<input inputmode="numeric" id="m_c" value="${m.c||''}"></label><label class="fld">Grasa g<input inputmode="numeric" id="m_f" value="${m.f||''}"></label></div></div>
  <div class="sec"><b style="font-size:14px">3 · ¿Cuánto comiste?</b><div class="chips">${PORC.map(p=>`<button data-por="${p[0]}" class="${m.por===p[0]?'on':''}">${p[1]} ×${String(p[2]).replace('.',',')}</button>`).join('')}</div>
@@ -1251,9 +1253,9 @@ document.addEventListener('click',async e=>{
   if(t.dataset.pre){const p=PRESETS[+t.dataset.pre];readDraft();if(!draft.name)draft.name=p[0];draft.kcal=p[1];draft.p=p[2];draft.c=p[3];draft.f=p[4];draft.src='plantilla';['kcal','p','c','f'].forEach(k=>document.getElementById('m_'+k).value=draft[k]);document.getElementById('m_name').value=draft.name;updSum();return}
   if(t.dataset.por){draft.por=t.dataset.por;t.parentElement.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===t));updSum();return}
   if(t.id==='m_auto'){const m=document.getElementById('m_autom');readDraft();
-   if(!S.api.url){m.textContent='No hay API de visión conectada. Elige la plantilla más parecida abajo, o añade la URL en Comidas → Ajustes.';return}
+   if(!S.api.url){m.textContent='Conecta tu proxy de Gemini en Comidas → Ajustes. Mientras tanto, elige la plantilla más parecida.';return}
    t.disabled=true;m.textContent='Analizando la foto…';
-   try{const r=await estimateFromPhoto(draft._data,{tags:draft.tags,note:draft.note});Object.assign(draft,{name:draft.name||r.name,kcal:r.kcal,p:r.p,c:r.c,f:r.f,src:'auto'});['kcal','p','c','f'].forEach(k=>document.getElementById('m_'+k).value=draft[k]);document.getElementById('m_name').value=draft.name;m.textContent=`Estimación aproximada${r.conf?' (confianza '+Math.round(r.conf*100)+'%)':''}: revisa y ajusta la ración.`;updSum()}
+   try{const r=await estimateFromPhoto(draft._data,{tags:draft.tags,note:draft.note});Object.assign(draft,{name:draft.name||r.name,kcal:r.kcal,p:r.p,c:r.c,f:r.f,src:'auto'});if(r.items.length&&!draft.note){draft.note='IA: '+r.items.map(x=>`${x.food} ~${Math.round(x.grams)} g`).join(', ');document.getElementById('m_note').value=draft.note}['kcal','p','c','f'].forEach(k=>document.getElementById('m_'+k).value=draft[k]);document.getElementById('m_name').value=draft.name;const cf=typeof r.conf==='number'?Math.round(r.conf*100)+'%':r.conf;m.textContent=`Estimación de la ración completa${cf?' · confianza '+cf:''}. Ahora marca cuánto comiste.`;document.getElementById('m_items').innerHTML=r.items.length?`<div class="rows" style="margin:6px 0">${r.items.map(x=>`<div><span>${esc(x.food)}</span><b>~${Math.round(x.grams)} g · ${Math.round(x.kcal)} kcal</b></div>`).join('')}</div>${r.tip?`<p class="mut">💡 ${esc(r.tip)}</p>`:''}`:'';updSum()}
    catch(x){m.textContent='No se pudo estimar ('+x.message+'). Usa una plantilla.'}
    t.disabled=false;return}
   if(t.id==='m_save'){saveDraft();return}
@@ -1276,6 +1278,7 @@ document.addEventListener('input',e=>{
  if(t.dataset.pl){const v=num(t.value);if(!isNaN(v)&&v>=0){S.eq.plates[+t.dataset.pl][+t.dataset.pf]=v;save();refreshKg()}}
  if(/^g_/.test(t.id)){const v=parseInt(t.value);if(v>0){S.goal[t.id.slice(2)]=v;save()}}
  if(t.id==='apiurl'){S.api.url=t.value.trim();save()}
+ if(t.id==='apitok'){S.api.token=t.value.trim();save()}
  if(t.id==='uname'){S.user.name=t.value.slice(0,40);save();renderHdr()}
  if(t.id==='gymnote'){S.gymN[t.dataset.d]=t.value;save()}
  if(draft&&/^m_(kcal|p|c|f)$/.test(t.id))updSum();

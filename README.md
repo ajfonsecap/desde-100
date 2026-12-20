@@ -18,7 +18,7 @@ Web app instalable (PWA) optimizada para iPhone 15 Pro Max, en modo oscuro y sin
 | **Inicio** | Banner con foto del mini gimnasio y la sesión del día (*Empezar*), carrusel **Tu semana** con tarjetas por día, tarjeta **Mi transformación**, racha semanal y avisos. Tu progreso (peso, % grasa, % músculo), anillo de calorías con botón de foto, próxima sesión con *Empezar* (modo **Guiado** o **Libre**), reto semanal, accesos a grupo muscular, favoritos y **Rodilla SOS**, y botón para marcar si entrenaste en el gimnasio. |
 | **Entrena** | *Sesión*: Rutina #1 con dolor de rodilla 0–10 antes y después, series, reps, RIR, descanso, registro de kg/reps y progresión según tus discos. *Semana*: estructura y plan de 12 semanas. *Biblioteca*: ejercicios por grupo muscular y favoritos. |
 | **Modo guiado** | Pantalla completa ejercicio a ejercicio: animación con personaje caricatura (la barriga se ajusta a tu cintura registrada), confeti al terminar, serie X de Y, kg y reps precargados, temporizador para ejercicios por tiempo, descanso automático con cuenta atrás y lista de ejercicios. Si el dolor de rodilla llega a 4/10, salta ese ejercicio. |
-| **Comidas** | Diario por foto sin horarios fijos: hora automática, etiquetas libres, estimación aproximada (API de visión o plantillas de platos), porción (*Probé ×0,25 · La mitad ×0,5 · Todo ×1 · Repetí ×2*), notas, edición/borrado y suma diaria de kcal y macros. |
+| **Comidas** | Diario por foto sin horarios fijos: hora automática, etiquetas libres, estimación con IA (Gemini, por proxy propio) o plantillas de platos, porción (*Probé ×0,25 · La mitad ×0,5 · Todo ×1 · Repetí ×2*), notas, edición/borrado y suma diaria de kcal y macros. |
 | **Progreso** | **Mi transformación**: sesiones de fotos (frente, perfil, espalda) guardadas solo en el teléfono (IndexedDB), comparación antes/ahora y recordatorio cada 4 semanas. Reto de entrenamiento con calendario (casa, gimnasio, comidas, días del reto), semanas cumplidas, racha y compartir. Dolor de rodilla por sesión, mejores cargas, báscula (peso, % grasa, % músculo, cintura) con gráfico. |
 | **Más** | Perfil (nombre local), apariencia **clara con acento naranja** u oscura, perfil y morfología, panel **Mi equipo**, reglas de dolor, progresión, nutrición e instalación. |
 
@@ -84,27 +84,13 @@ En 1–2 minutos estará en `https://ajfonsecap.github.io/desde-100/`.
 
 ---
 
-## Conectar una API de visión (estimación automática por foto)
+## IA para fotos de comida (Gemini)
 
-Sin API, la app estima con plantillas de platos. Para la estimación automática, monta un pequeño **proxy propio** (Cloudflare Workers, Vercel, Netlify Functions…) que guarde la clave del modelo de visión en el servidor. Nunca pongas una clave de API en `index.html`: el repositorio es público.
+La app analiza la foto del plato con **Gemini** a través de un proxy propio y gratuito en **Google Apps Script**: reconoce cada alimento, estima los gramos de la ración completa (sin balanza) y devuelve kcal y macros. Después marcas cuánto comiste.
 
-Pega la URL del proxy en **Comidas → Ajustes → URL de tu API de visión**. La app llama a `estimateFromPhoto()` así:
+Guía paso a paso: [`proxy/README.md`](proxy/README.md). Código del proxy: [`proxy/gemini-apps-script.gs`](proxy/gemini-apps-script.gs).
 
-**Petición** `POST <tu URL>`
-
-```json
-{ "image": "data:image/jpeg;base64,...", "locale": "es", "tags": ["Fuera de casa"], "note": "plato compartido" }
-```
-
-**Respuesta esperada**
-
-```json
-{ "name": "Arroz con pollo", "kcal": 620, "protein": 35, "carbs": 72, "fat": 18, "confidence": 0.6 }
-```
-
-Los valores son para la **ración completa**. La app aplica después la porción elegida. El proxy debe responder con la cabecera CORS `Access-Control-Allow-Origin: https://ajfonsecap.github.io`.
-
----
+Contrato (cualquier otro proxy sirve si lo cumple): la app hace `POST` con cuerpo `text/plain` que contiene JSON `{image:"data:image/jpeg;base64,…", locale:"es", token, tags, note}` y espera `{name, kcal, protein, carbs, fat, confidence, items:[{food, grams, kcal}], tip}` o `{error}`. La URL y el token se guardan solo en el teléfono.
 
 ## Regla de dolor de rodilla (semáforo)
 
