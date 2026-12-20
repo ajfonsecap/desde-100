@@ -594,7 +594,7 @@ const DEF_EQ={handle:2,bar:3,plates:[[1.25,4],[2.5,4],[5,4]],blue:3,blueN:3,ell:
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S||typeof S!=='object')S={};
-function norm(){S.logs=S.logs||{};S.start=S.start||today;S.height=S.height||177;S.body=S.body||[{d:today,w:100,c:107,init:1}];S.eq=S.eq||JSON.parse(JSON.stringify(DEF_EQ));S.meals=S.meals||[];S.goal=S.goal||{kcal:2300,p:150,c:220,f:75};S.api=S.api||{url:''};S.user=S.user||{name:''};S.ch=S.ch||{days:['lun','mie','vie']};S.gym=S.gym||{};S.nt=S.nt||{r:{},x:{}};S.steps=S.steps||{};Object.keys(S.steps).forEach(d=>{if(d<shiftDay(today,-60))delete S.steps[d]});if(S.goal.auto==null)S.goal.auto=true;if(S.goal.stepsAdd==null)S.goal.stepsAdd=true;S.gymN=S.gymN||{};S.fav=S.fav||[];S.th=S.th||'light';S.tf=S.tf||[];if(S.eq.blue===1&&!S.eqMig){S.eq.blue=3}S.eqMig=1;if(S.body.length===1&&S.body[0].init&&S.body[0].w===100&&S.body[0].fat==null)S.body=[{d:'2026-12-07',w:102,c:107,fat:33,mus:29,init:1,src:'análisis del gimnasio'}]}
+function norm(){S.logs=S.logs||{};S.start=S.start||today;S.height=S.height||177;S.body=S.body||[{d:today,w:100,c:107,init:1}];S.eq=S.eq||JSON.parse(JSON.stringify(DEF_EQ));S.meals=S.meals||[];S.goal=S.goal||{kcal:2300,p:150,c:220,f:75};S.api=S.api||{url:''};S.user=S.user||{name:''};S.ch=S.ch||{days:['lun','mie','vie']};S.gym=S.gym||{};S.nt=S.nt||{r:{},x:{}};S.steps=S.steps||{};Object.keys(S.steps).forEach(d=>{if(d<shiftDay(today,-60))delete S.steps[d]});if(S.goal.auto==null)S.goal.auto=true;if(S.goal.stepsAdd==null)S.goal.stepsAdd=true;if(S.goal.bmr>800&&!S.goal.bmrD){S.goal.bmrD=today;S.goal.bmrRef=compNow()}S.gymN=S.gymN||{};S.fav=S.fav||[];S.th=S.th||'light';S.tf=S.tf||[];if(S.eq.blue===1&&!S.eqMig){S.eq.blue=3}S.eqMig=1;if(S.body.length===1&&S.body[0].init&&S.body[0].w===100&&S.body[0].fat==null)S.body=[{d:'2026-12-07',w:102,c:107,fat:33,mus:29,init:1,src:'análisis del gimnasio'}]}
 norm();
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('No hay espacio para guardar. Borra fotos antiguas.')}};
 save();
@@ -742,11 +742,15 @@ async function askAI(q){
 /* Báscula: Femmto → Salud → Atajo del iPhone → proxy → aquí */
 /* Objetivo de calorías: metabolismo basal (Femmto) × 1,2 + pasos + entreno − 500, nunca por debajo del basal */
 const STEP_GOAL=8000;let goalOpen=false;
-function tmbOf(){if(S.goal.bmr>800)return S.goal.bmr;const l=latest('lean');return l?Math.round(370+21.6*l.lean):null}
+/* Basal: valor de Femmto + ajuste automático por cambios de masa magra (21,6 kcal/kg) y grasa (4,5 kcal/kg) */
+function compNow(){const b=[...S.body].filter(x=>x.lean!=null&&x.w).sort((a,b)=>a.d<b.d?-1:1).pop();return b?{d:b.d,lean:b.lean,fat:b.fat!=null?Math.round(b.w*b.fat)/100:null}:null}
+function setBmr(v){S.goal.bmr=v;S.goal.bmrD=today;S.goal.bmrRef=compNow()}
+function bmrAdj(){const r=S.goal.bmrRef,c=compNow();if(!r||!c||c.d<=r.d)return 0;return Math.round(21.6*(c.lean-r.lean)+(r.fat!=null&&c.fat!=null?4.5*(c.fat-r.fat):0))}
+function tmbOf(){if(S.goal.bmr>800)return S.goal.bmr+bmrAdj();const l=latest('lean');return l?Math.round(370+21.6*l.lean):null}
 function stepK(d){if(!S.goal.stepsAdd)return 0;const n=S.steps[d]||0,w=(latest('w')||{w:100}).w;return Math.round(n*w*0.0004)}
 function trainK(d){return trained(d)?180:0}
 function goalK(d){d=d||today;const t=tmbOf();if(!S.goal.auto||!t)return S.goal.kcal;return Math.round(Math.max(t,t*1.2+stepK(d)+trainK(d)-500)/10)*10}
-function goalWhy(d){const t=tmbOf();if(!S.goal.auto||!t)return 'Objetivo fijo (manual).';const b=Math.round(t*1.2),sk=stepK(d),tk=trainK(d),raw=b+sk+tk-500;return `Basal ${t}${S.goal.bmr>800?'':' (estimado)'} · gasto base ${b}${S.goal.stepsAdd?' + pasos '+sk:''} + entreno ${tk} − 500 de déficit${raw<t?' → mínimo tu basal':''}${S.goal.stepsAdd?'':' · caminar = déficit extra'}`}
+function goalWhy(d){const t=tmbOf();if(!S.goal.auto||!t)return 'Objetivo fijo (manual).';const b=Math.round(t*1.2),sk=stepK(d),tk=trainK(d),raw=b+sk+tk-500;return `Basal ${t}${S.goal.bmr>800?(bmrAdj()?' (ajustado)':''):' (estimado)'} · gasto base ${b}${S.goal.stepsAdd?' + pasos '+sk:''} + entreno ${tk} − 500 de déficit${raw<t?' → mínimo tu basal':''}${S.goal.stepsAdd?'':' · caminar = déficit extra'}`}
 let scaleT=0;
 async function scaleSync(force){
  const url=(S.api.url||'').trim();if(!url||!S.api.token)return;
@@ -755,7 +759,7 @@ async function scaleSync(force){
   const r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({mode:'scale_pull',token:S.api.token})});
   if(!r.ok)return;const j=await r.json();if(!j.ok||!Array.isArray(j.items))return;
   S.scale=S.scale||{};let last=null,stc=0;
-   if(j.tmb>800&&!S.goal.bmrManual&&j.tmb!==S.goal.bmr){S.goal.bmr=j.tmb;stc=1}
+   if(j.tmb>800&&!S.goal.bmrManual&&j.tmb!==S.goal.bmr){setBmr(j.tmb);stc=1}
   j.items.forEach(m=>{if(!m||!m.id||S.scale[m.id]||typeof m.w!=='number')return;
    let b=S.body.find(x=>x.d===m.d&&!x.init);
    if(!b){S.body=S.body.filter(x=>!(x.d===m.d&&x.init));b={d:m.d};S.body.push(b)}
@@ -800,7 +804,7 @@ function renderCom(){
  h+=`<details class="card" style="margin-top:12px" ${goalOpen?'open':''}><summary style="cursor:pointer;font-weight:600">Ajustes de objetivos e IA de fotos</summary>
  <label class="chk" style="display:flex;gap:8px;align-items:center;margin:6px 0 8px"><input type="checkbox" id="gauto" ${S.goal.auto?'checked':''}> Calorías automáticas (metabolismo + pasos + entreno)</label>
  <label class="chk" style="display:flex;gap:8px;align-items:center;margin:0 0 8px"><input type="checkbox" id="gsteps" ${S.goal.stepsAdd?'checked':''}> Sumar lo que quemo caminando a lo que puedo comer</label>
- <label class="fld" style="margin-bottom:8px">Metabolismo basal de Femmto (kcal/día)<input inputmode="numeric" id="gbmr" placeholder="Ej. 1979" value="${S.goal.bmr||''}"></label>
+ <label class="fld" style="margin-bottom:8px">Metabolismo basal de Femmto (kcal/día)<input inputmode="numeric" id="gbmr" placeholder="Ej. 1979" value="${S.goal.bmr||''}"><small class="mut" style="font-weight:500">${S.goal.bmr>800?`Escrito el ${S.goal.bmrD.split('-').reverse().join('/')}${bmrAdj()?` · ajustado por tu báscula: <b>${tmbOf()}</b> (${bmrAdj()>0?'+':''}${bmrAdj()} kcal)`:' · se ajustará solo cuando cambie tu masa magra o grasa'}. Actualízalo con Femmto una vez al mes.`:'Femmto → Metabolismo → Tasa metabólica basal.'}</small></label>
  <p class="mut" style="margin:0 0 8px">${esc(goalWhy(mday))}</p>
  <div class="grid4"><label class="fld">kcal${S.goal.auto&&tmbOf()?' (auto)':''}<input inputmode="numeric" id="g_kcal" value="${g.kcal}" ${S.goal.auto&&tmbOf()?'disabled':''}></label><label class="fld">Prot. g<input inputmode="numeric" id="g_p" value="${g.p}"></label><label class="fld">Carb. g<input inputmode="numeric" id="g_c" value="${g.c}"></label><label class="fld">Grasa g<input inputmode="numeric" id="g_f" value="${g.f}"></label></div>
  <p class="mut">Con el modo automático, tu objetivo sube los días que caminas más o entrenas, y nunca baja de tu metabolismo basal. Si en 2 semanas el peso y el % de grasa no bajan, desactívalo y fija 150 kcal menos.</p>
@@ -946,6 +950,7 @@ function notes(){
  if(s&&s.done&&s.post==null)L.push(['Registra tu rodilla','Falta el dolor al terminar la sesión.','ent','rod:'+today]);
  const ld=Object.values(S.logs).filter(x=>x.done&&x.pre!=null&&x.post!=null).sort((a,b)=>a.d<b.d?-1:1).pop();
  if(ld&&(ld.post-ld.pre>=2||ld.post>=5))L.push(['Atención a tu rodilla','En tu última sesión el dolor subió. Baja la carga de pierna 20–30% y, si persiste, consulta con un médico o fisioterapeuta.','mas','rodalt:'+ld.d]);
+ {const lw=latest('lean');if(S.goal.bmr>800?daysSince(S.goal.bmrD)>=30:!!lw)L.push(['Actualiza tu metabolismo basal',S.goal.bmr>800?`Lo escribiste hace ${daysSince(S.goal.bmrD)} días. Mira Femmto → Metabolismo → Tasa metabólica basal y escríbelo en Comidas → Ajustes.`:'Escribe tu tasa metabólica basal de Femmto en Comidas → Ajustes para que tu objetivo de calorías sea más preciso.','com','bmr:'+(S.goal.bmrD||'0')+':'+today.slice(0,7)])}
  coachTips().filter(x=>x[0]==='warn').forEach(x=>L.push([x[2],x[3],'ini','coach:'+today+':'+x[1]]));
  return L.filter(n=>!S.nt.x[n[3]]);
 }
@@ -1390,7 +1395,7 @@ document.addEventListener('input',e=>{
  if(t.id==='bh'){const v=parseInt(t.value);if(v>120&&v<230){S.height=v;save()}}
  if(t.dataset.eq){const v=num(t.value);if(!isNaN(v)&&v>=0){S.eq[t.dataset.eq]=v;save();refreshKg()}}
  if(t.dataset.pl){const v=num(t.value);if(!isNaN(v)&&v>=0){S.eq.plates[+t.dataset.pl][+t.dataset.pf]=v;save();refreshKg()}}
- if(t.id==='gbmr'){const v=parseInt(t.value);if(v>800&&v<5000){S.goal.bmr=v;S.goal.bmrManual=1;save()}else if(!t.value.trim()){delete S.goal.bmr;delete S.goal.bmrManual;save()}}
+ if(t.id==='gbmr'){const v=parseInt(t.value);if(v>800&&v<5000){setBmr(v);S.goal.bmrManual=1;save()}else if(!t.value.trim()){['bmr','bmrManual','bmrRef','bmrD'].forEach(k=>delete S.goal[k]);save()}}
  if(t.id==='stepsin'){const v=parseInt(String(t.value).replace(/\D/g,''));if(v>=0&&v<100000){S.steps[today]=v;save()}else if(!t.value.trim()){delete S.steps[today];save()}}
  if(/^g_/.test(t.id)){const v=parseInt(t.value);if(v>0){S.goal[t.id.slice(2)]=v;save()}}
  if(t.id==='apiurl'){S.api.url=t.value.trim();save()}
