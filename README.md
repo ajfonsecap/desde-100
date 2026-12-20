@@ -1,0 +1,114 @@
+# Desde 100
+
+**Recomposición corporal real, desde 100 kg hasta la meta, entrenando en casa sin saltos y cuidando la rodilla.**
+Disciplina y constancia, sin atajos.
+
+Web app instalable (PWA) optimizada para iPhone 15 Pro Max, en modo oscuro y sin dependencias ni proceso de compilación.
+
+**App:** https://ajfonsecap.github.io/desde-100/
+
+> ⚠️ **Aviso médico:** esta app es una guía de entrenamiento, no un diagnóstico. Si el dolor de rodilla persiste, empeora, o aparecen hinchazón, bloqueo o inestabilidad, consulta con un médico o fisioterapeuta.
+
+---
+
+## Qué incluye
+
+| Pestaña | Funciones |
+|---|---|
+| **Hoy** | Rutina #1 — Recomposición y Rodilla Amigable. Dolor de rodilla 0–10 antes y después de entrenar, con semáforo. Series, reps, RIR y descanso. Registro de kg/reps, temporizador automático y sugerencia de progresión según los discos que tienes. |
+| **Semana** | Lun Fuerza A · Mar movilidad y caminata · Mié Fuerza B · Jue caminata · Vie Fuerza C · Sáb movilidad y cardio LISS · Dom descanso. Plan de 12 semanas con descargas. |
+| **Comidas** | Diario por foto sin horarios fijos: hora automática, etiquetas libres, estimación aproximada (API de visión o plantillas de platos), porción (*Probé ×0,25 · La mitad ×0,5 · Todo ×1 · Repetí ×2*), notas, edición/borrado y suma diaria de kcal y macros. |
+| **Progreso** | Historial de dolor de rodilla, mejores cargas, báscula (peso), cintura e índice cintura/altura. Copia de seguridad. |
+| **Guía** | Perfil y morfología, panel **Mi equipo** editable, reglas de dolor, progresión, nutrición e instalación. |
+
+Cada ejercicio tiene un botón que abre la **búsqueda en YouTube** (técnica/fisioterapia) y una **animación SVG paso a paso** con rango de movimiento, checklist de postura y errores comunes.
+
+### Equipo considerado
+- Rack con mancuernas desmontables, discos extra y barra corta/acople (pesos editables en *Guía → Mi equipo*)
+- 3 mancuernas ligeras azules (control, movilidad, estabilidad)
+- Colchoneta / respaldo negro
+- Elíptica / bici híbrida ARROWX (opcional; se puede marcar como molesta para la rodilla)
+- Báscula digital
+
+### Datos
+- Registros, medidas y metadatos de comidas: `localStorage` (clave `rutina1_v1`).
+- Fotos de comidas: `IndexedDB` (base `desde100`), porque el `localStorage` de Safari se llena con pocas fotos. Se reducen a 640 px antes de guardarse.
+- Nada sale del teléfono, salvo que configures una API de visión.
+
+---
+
+## Estructura
+
+```
+desde-100/
+├── index.html              # toda la app (HTML + CSS + JS)
+├── manifest.webmanifest    # nombre, colores e iconos de la PWA
+├── sw.js                   # service worker: funciona sin conexión
+├── icons/                  # apple-touch-icon, 192, 512, maskable, favicon
+└── README.md
+```
+
+---
+
+## Publicar en GitHub Pages
+
+```bash
+git clone https://github.com/ajfonsecap/desde-100.git
+cd desde-100
+# copia aquí los archivos del proyecto
+git add .
+git commit -m "Desde 100: PWA de recomposición y rodilla amigable"
+git branch -M main
+git push -u origin main
+```
+
+Después, en GitHub: **Settings → Pages → Build and deployment → Source: Deploy from a branch → Branch: `main` / `(root)` → Save**.
+En 1–2 minutos estará en `https://ajfonsecap.github.io/desde-100/`.
+
+**Actualizar la app:** edita los archivos, sube `VERSION` en `sw.js` (p. ej. `desde100-v3`) y vuelve a hacer `git add . && git commit -m "..." && git push`. Cierra y abre la app dos veces para que el iPhone cargue la versión nueva.
+
+**Probar en el ordenador:** `python3 -m http.server 8000` y abre `http://localhost:8000` (el service worker no funciona abriendo el archivo directamente).
+
+---
+
+## Agregar a pantalla de inicio (iPhone, Safari)
+
+1. Abre `https://ajfonsecap.github.io/desde-100/` en **Safari**. Chrome no permite instalarla en iOS.
+2. Toca **Compartir** (el cuadrado con la flecha hacia arriba).
+3. Desliza y toca **Agregar a pantalla de inicio**.
+4. Comprueba el nombre **Desde 100** y toca **Agregar**.
+5. Ábrela desde el icono: se ve a pantalla completa y funciona sin conexión después de la primera carga.
+
+> Los datos de la app instalada y los de Safari están separados. Registra siempre desde el icono.
+
+---
+
+## Conectar una API de visión (estimación automática por foto)
+
+Sin API, la app estima con plantillas de platos. Para la estimación automática, monta un pequeño **proxy propio** (Cloudflare Workers, Vercel, Netlify Functions…) que guarde la clave del modelo de visión en el servidor. Nunca pongas una clave de API en `index.html`: el repositorio es público.
+
+Pega la URL del proxy en **Comidas → Ajustes → URL de tu API de visión**. La app llama a `estimateFromPhoto()` así:
+
+**Petición** `POST <tu URL>`
+
+```json
+{ "image": "data:image/jpeg;base64,...", "locale": "es", "tags": ["Fuera de casa"], "note": "plato compartido" }
+```
+
+**Respuesta esperada**
+
+```json
+{ "name": "Arroz con pollo", "kcal": 620, "protein": 35, "carbs": 72, "fat": 18, "confidence": 0.6 }
+```
+
+Los valores son para la **ración completa**. La app aplica después la porción elegida. El proxy debe responder con la cabecera CORS `Access-Control-Allow-Origin: https://ajfonsecap.github.io`.
+
+---
+
+## Regla de dolor de rodilla (semáforo)
+
+- **0–3/10** durante el ejercicio: aceptable.
+- **4–5/10**: detén ese ejercicio, reduce carga o rango, o cámbialo.
+- **Sube 2+ puntos** al terminar o pasa de 5: baja la carga de pierna 20–30% en la próxima sesión.
+- **A la mañana siguiente** la rodilla debe volver a su nivel habitual.
+- **≥6/10 antes de empezar**: hoy nada de pierna. Si persiste, consulta con un profesional.
