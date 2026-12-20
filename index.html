@@ -744,7 +744,7 @@ async function scaleSync(force){
    if(!b){S.body=S.body.filter(x=>!(x.d===m.d&&x.init));b={d:m.d};S.body.push(b)}
    b.w=m.w;if(m.fat!=null)b.fat=m.fat;if(m.lean!=null)b.lean=m.lean;if(m.bmi!=null)b.bmi=m.bmi;b.src='bascula';
    S.scale[m.id]=Date.now();last=m});
-  if(last){save();renderHdr();if(view==='pro')renderPro();toast('Báscula: '+String(last.w).replace('.',',')+' kg'+(last.fat!=null?' · grasa '+String(last.fat).replace('.',',')+' %':'')+' importado')}
+  if(last){save();renderHdr();if(R[view]&&!document.getElementById('sheet').classList.contains('on'))R[view]();toast('Báscula: '+String(last.w).replace('.',',')+' kg'+(last.fat!=null?' · grasa '+String(last.fat).replace('.',',')+' %':'')+' importado')}
  }catch(e){}
 }
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')scaleSync()});
