@@ -1,6 +1,6 @@
 /* Desde 100 — service worker: funciona sin conexión.
    Sube el número de VERSION cada vez que cambies index.html para forzar la actualización. */
-const VERSION = 'desde100-v3';
+const VERSION = 'desde100-v4';
 const SHELL = [
   './',
   './index.html',
@@ -8,7 +8,10 @@ const SHELL = [
   './icons/apple-touch-icon.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
-  './icons/favicon-32.png'
+  './icons/favicon-32.png',
+  './assets/mini-gym.jpg',
+  './assets/eliptica.jpg',
+  './vendor/confetti.js'
 ];
 
 self.addEventListener('install', e => {
