@@ -603,6 +603,7 @@ const phase=w=>w<=2?['Adaptación','Semanas 1–2: técnica y RIR +1 (más fáci
 const sk=k=>today+'|'+k;
 const sess=k=>{const id=sk(k);return S.logs[id]||(S.logs[id]={d:today,k,pre:null,post:null,sets:{},kp:{},done:0})};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const md=s=>esc(s).replace(/^\s*[*-]\s+/gm,'• ').replace(/^#{1,4}\s*/gm,'').replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g,'$1<i>$2</i>');
 const unit=e=>e.u||'reps';
 const top=r=>{const m=String(r).match(/(\d+)(?:-(\d+))?/);return m?+(m[2]||m[1]):0};
 const yt=q=>'https://www.youtube.com/results?search_query='+encodeURIComponent(q);
@@ -1220,7 +1221,7 @@ document.addEventListener('click',async e=>{
  if(t.id==='sos'){startGuided('sos');return}
  if(t.id==='bell'){notesSheet();return}
  if(t.id==='streak'){go('pro');return}
- if(t.id==='aiask'){const q=(document.getElementById('aiq')?.value||'').trim(),o=document.getElementById('aians');if(!q){toast('Escribe tu pregunta.');return}if(!S.api.url){o.textContent='Conecta tu proxy de IA en Ajustes (abajo).';return}t.disabled=true;o.textContent='Pensando…';try{const r=await askAI(q);o.style.color='var(--ink)';o.textContent=r.answer+(r.prov?`\n— ${PROV[r.prov]||r.prov}`:'')}catch(x){o.textContent='No se pudo responder ('+x.message+').'}t.disabled=false;return}
+ if(t.id==='aiask'){const q=(document.getElementById('aiq')?.value||'').trim(),o=document.getElementById('aians');if(!q){toast('Escribe tu pregunta.');return}if(!S.api.url){o.textContent='Conecta tu proxy de IA en Ajustes (abajo).';return}t.disabled=true;o.textContent='Pensando…';try{const r=await askAI(q);o.style.color='var(--ink)';o.innerHTML=md(r.answer)+(r.prov?`\n— ${esc(PROV[r.prov]||r.prov)}`:'')}catch(x){o.textContent='No se pudo responder ('+x.message+').'}t.disabled=false;return}
  if(t.dataset.day){sel=t.dataset.day;sub='ses';go('hoy');return}
  if(t.id==='tfnew'){tfD=null;tfSheet();return}
  if(t.dataset.tfslot){tfSlot=t.dataset.tfslot;tfin.click();return}
