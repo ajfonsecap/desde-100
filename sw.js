@@ -1,6 +1,6 @@
 /* Desde 100 — service worker: funciona sin conexión.
    Sube el número de VERSION cada vez que cambies index.html para forzar la actualización. */
-const VERSION = 'desde100-v4';
+const VERSION = 'desde100-v5';
 const SHELL = [
   './',
   './index.html',
@@ -9,8 +9,6 @@ const SHELL = [
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/favicon-32.png',
-  './assets/mini-gym.jpg',
-  './assets/eliptica.jpg',
   './vendor/confetti.js'
 ];
 

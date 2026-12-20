@@ -118,4 +118,4 @@ Los valores son para la **ración completa**. La app aplica después la porción
 
 - [canvas-confetti](https://github.com/catdad/canvas-confetti) 1.9.4 (licencia ISC), copiada en `vendor/` para que funcione sin conexión.
 - Tipografía Plus Jakarta Sans (Google Fonts).
-- `assets/`: fotos del equipo (sin personas). Las fotos corporales **no** van al repositorio: se guardan solo en el teléfono desde *Progreso → Mi transformación*.
+- Portadas ilustradas generadas en código (SVG), sin fotos de stock. Las fotos corporales **no** van al repositorio: se guardan solo en el teléfono desde *Progreso → Mi transformación*.
