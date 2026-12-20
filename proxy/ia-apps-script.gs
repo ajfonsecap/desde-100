@@ -94,8 +94,13 @@ function scaleNum(v) {
   return m ? parseFloat(m[0]) : null;
 }
 function scalePush(P, b) {
+  let pasos = null;
+  if (b.steps !== undefined && b.steps !== null && String(b.steps).trim() !== '') {
+    const r = stepsPush(P, { steps: b.steps }); // pasos de HOY (no la fecha del pesaje)
+    if (r.ok) pasos = r.guardado.pasos;
+  }
   const w = scaleNum(b.weight);
-  if (w === null || w < 20 || w > 400) return { error: 'peso_invalido' };
+  if (w === null || w < 20 || w > 400) return pasos !== null ? { ok: true, pasos: pasos, peso: 'sin_cambios' } : { error: 'peso_invalido' };
   let bf = scaleNum(b.fat);
   if (bf !== null && bf <= 1.5) bf = Math.round(bf * 1000) / 10; // Salud puede mandar 0.326
   const lean = scaleNum(b.lean), bmi = scaleNum(b.bmi);
@@ -108,7 +113,7 @@ function scalePush(P, b) {
   const L = scaleList(P).filter(function (x) { return x.id !== item.id; });
   L.push(item);
   P.setProperty('SCALE', JSON.stringify(L.slice(-40)));
-  return { ok: true, guardado: item };
+  return { ok: true, guardado: item, pasos: pasos };
 }
 
 /* Pasos del día (Salud → atajo «Enviar pasos») */
@@ -151,6 +156,28 @@ function buildJob(body) {
     };
   }
 
+  if (body.mode === 'recipes') {
+    const ims = [];
+    (Array.isArray(body.images) ? body.images : []).slice(0, 3).forEach(function (u) {
+      const m = String(u || '').match(/^data:(image\/[a-z+]+);base64,(.+)$/);
+      if (m) ims.push({ mime: m[1], b64: m[2], dataUrl: u });
+    });
+    if (!ims.length) return { error: 'sin_imagen' };
+    const extra = [];
+    if (body.note) extra.push('Indicaciones del usuario: ' + String(body.note).slice(0, 300) + '.');
+    if (body.kcalLeft) extra.push('Le quedan ~' + Math.round(body.kcalLeft) + ' kcal y ~' + Math.round(body.protLeft || 0) + ' g de proteína para hoy; ajusta las porciones a eso.');
+    return {
+      mode: 'recipes', imgs: ims,
+      text: 'Eres cocinero y nutricionista de la app Desde 100 (recomposición corporal, hombre de 26 años, ~100 kg, ' +
+        'objetivo: perder grasa y mantener músculo; proteína alta). Mira ' + (ims.length > 1 ? 'las fotos (nevera, despensa o ingredientes)' : 'la foto (nevera, despensa o ingredientes)') +
+        ' y: 1) lista en una línea los ingredientes que reconoces; 2) propón 3 recetas FÁCILES y saludables (máx. 25 min, ' +
+        'utensilios de casa, nada frito en mucho aceite) usando sobre todo lo que se ve; puedes suponer básicos (sal, especias, aceite, huevos si no se ven, dilo). ' +
+        'Para cada receta: **nombre**, tiempo, ingredientes con medidas caseras (tazas, cucharadas, palmas; no tiene balanza), 3–5 pasos cortos, ' +
+        'y "≈ kcal · g proteína" por porción. Prioriza la que más proteína tenga. Español, formato con viñetas, máx. 320 palabras, sin títulos con #. ' +
+        extra.join(' ')
+    };
+  }
+
   const raw = (Array.isArray(body.images) && body.images.length ? body.images : [body.image]).slice(0, 3);
   const imgs = [];
   let total = 0;
@@ -177,7 +204,7 @@ const PROVIDERS = {
     const key = P.getProperty('GEMINI_API_KEY'); if (!key) return null;
     const model = P.getProperty('GEMINI_MODEL') || 'gemini-flash-latest';
     const parts = [{ text: job.text }];
-    if (job.mode === 'photo') job.imgs.forEach(function (im) { parts.push({ inline_data: { mime_type: im.mime, data: im.b64 } }); });
+    if (job.imgs) job.imgs.forEach(function (im) { parts.push({ inline_data: { mime_type: im.mime, data: im.b64 } }); });
     const req = { contents: [{ parts: parts }], generationConfig: { temperature: 0.2 } };
     if (job.mode === 'photo') { req.generationConfig.responseMimeType = 'application/json'; req.generationConfig.responseSchema = geminiSchema(SCHEMA); }
     const j = call('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent',
@@ -190,7 +217,7 @@ const PROVIDERS = {
   openai: function (P, job) {
     const key = P.getProperty('OPENAI_API_KEY'); if (!key) return null;
     const content = [{ type: 'text', text: job.text }];
-    if (job.mode === 'photo') job.imgs.forEach(function (im) { content.push({ type: 'image_url', image_url: { url: im.dataUrl } }); });
+    if (job.imgs) job.imgs.forEach(function (im) { content.push({ type: 'image_url', image_url: { url: im.dataUrl } }); });
     const req = { model: P.getProperty('OPENAI_MODEL') || 'gpt-4o-mini', messages: [{ role: 'user', content: content }] };
     if (job.mode === 'photo') req.response_format = { type: 'json_schema', json_schema: { name: 'comida', strict: true, schema: SCHEMA } };
     const j = call('https://api.openai.com/v1/chat/completions', { Authorization: 'Bearer ' + key }, req);
@@ -201,7 +228,7 @@ const PROVIDERS = {
   claude: function (P, job) {
     const key = P.getProperty('ANTHROPIC_API_KEY'); if (!key) return null;
     const content = [];
-    if (job.mode === 'photo') job.imgs.forEach(function (im) { content.push({ type: 'image', source: { type: 'base64', media_type: im.mime, data: im.b64 } }); });
+    if (job.imgs) job.imgs.forEach(function (im) { content.push({ type: 'image', source: { type: 'base64', media_type: im.mime, data: im.b64 } }); });
     content.push({ type: 'text', text: job.text });
     const req = {
       model: P.getProperty('CLAUDE_MODEL') || 'claude-sonnet-5-5',
@@ -228,7 +255,7 @@ function call(url, headers, payload) {
 
 function finish(job, text) {
   if (!text) throw new Error('sin_respuesta');
-  if (job.mode === 'ask') return { answer: text.trim() };
+  if (job.mode === 'ask' || job.mode === 'recipes') return { answer: text.trim() };
   return JSON.parse(text);
 }
 

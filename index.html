@@ -126,7 +126,8 @@ li{margin:4px 0}
 .bad li::marker{color:var(--bad)}
 .sec{margin-top:16px}
 .sec h3{margin-bottom:6px}
-#nb[hidden]{display:none!important}.ntacts{display:flex;gap:8px;justify-content:flex-end;margin:0 0 10px}.ntacts .btn{font-size:13px;padding:7px 12px}.ntrow{display:flex;gap:8px;align-items:flex-start}.ntrow .daycard{flex:1}.ntrow.rd .daycard{opacity:.6}.ntrow .h{display:flex;align-items:center;gap:8px}.ntrow .h small{margin-left:auto;font-size:11.5px}.ntdot{width:9px;height:9px;border-radius:50%;background:var(--ac);flex:none}.ntdel{flex:none;width:38px;height:38px;margin-top:6px;border-radius:12px;border:1px solid var(--ln);background:var(--sf);color:var(--mu);font-size:15px}
+#nb[hidden]{display:none!important}
+.recth{display:flex;gap:8px;margin-bottom:8px}.recth button{position:relative;width:72px;height:72px;border-radius:12px;overflow:hidden;padding:0;border:1px solid var(--ln);background:none}.recth img{width:100%;height:100%;object-fit:cover}.recth span{position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;background:#000a;color:#fff;font-size:14px;line-height:20px}.ntacts{display:flex;gap:8px;justify-content:flex-end;margin:0 0 10px}.ntacts .btn{font-size:13px;padding:7px 12px}.ntrow{display:flex;gap:8px;align-items:flex-start}.ntrow .daycard{flex:1}.ntrow.rd .daycard{opacity:.6}.ntrow .h{display:flex;align-items:center;gap:8px}.ntrow .h small{margin-left:auto;font-size:11.5px}.ntdot{width:9px;height:9px;border-radius:50%;background:var(--ac);flex:none}.ntdel{flex:none;width:38px;height:38px;margin-top:6px;border-radius:12px;border:1px solid var(--ln);background:var(--sf);color:var(--mu);font-size:15px}
 .daycard{display:block;width:100%;text-align:left;background:var(--sf);border:1px solid var(--ln);border-radius:16px;padding:12px 14px;margin-bottom:10px}
 .daycard .h{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
 .daycard b{font-family:var(--hf);letter-spacing:-.02em;font-size:16.5px;font-weight:600}
@@ -310,7 +311,7 @@ td.n,th.n{text-align:right}
   <button data-v="mas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg>Más</button>
 </nav>
 
-<input type="file" id="photo" accept="image/*" hidden><input type="file" id="tfin" accept="image/*" hidden>
+<input type="file" id="photo" accept="image/*" hidden><input type="file" id="tfin" accept="image/*" hidden><input type="file" id="recin" accept="image/*" multiple hidden>
 <div class="play" id="play" hidden role="dialog" aria-modal="true" aria-label="Modo guiado"></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="mt"><div class="in" id="mi"></div></div>
 
@@ -725,6 +726,13 @@ function shrink(file,max=640,q=.72){return new Promise((res,rej)=>{const url=URL
      {name:"Arroz con pollo", kcal:620, protein:35, carbs:72, fat:18, confidence:0.6}
    Nunca pongas una clave de API en este archivo: guárdala en el servidor proxy. */
 const PROV={gemini:'Gemini',openai:'ChatGPT',claude:'Claude'};
+let recImgs=[],recAns='';
+async function recipesAI(note){
+ const url=(S.api.url||'').trim();if(!url)throw new Error('NO_API');
+ const t=tot(mealsOf(today)),kl=Math.max(0,goalK(today)-t.kcal),pl=Math.max(0,S.goal.p-t.p);
+ const r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({mode:'recipes',images:recImgs,note,kcalLeft:kl,protLeft:pl,token:S.api.token||''})});
+ if(!r.ok)throw new Error('HTTP '+r.status);const j=await r.json();if(j.error)throw new Error(j.error);return{answer:String(j.answer||''),prov:j.provider||''};
+}
 async function askAI(q){
  const url=(S.api.url||'').trim();if(!url)throw new Error('NO_API');
  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({mode:'ask',question:q,token:S.api.token||''})});
@@ -783,6 +791,11 @@ function renderCom(){
  <small style="display:block;margin-top:10px;font-weight:500">${t.kcal>g.kcal?'Por encima del objetivo: compensa con proteína magra y verduras el resto del día.':g.p-t.p>0?'Te faltan ~'+Math.round(g.p-t.p)+' g de proteína.':'Objetivo de proteína cumplido.'}</small></div>
  <div class="acts" style="margin-bottom:12px"><button class="btn p" id="addph" style="flex:1">${IC.cam} Foto de comida</button><button class="btn" id="addnp">Sin foto</button></div>`;
  h+=list.length?list.map(m=>{const k=pm(m.por);return `<button class="meal" data-meal="${m.id}"><span class="ph" ${m.img?`data-img="${m.id}"`:''}>${m.img?'':'sin foto'}</span><span><span class="t">${hhmm(m.ts)} · ${(m.tags||[]).map(x=>`<span class="pill">${esc(x)}</span>`).join('')}${m.src!=='manual'?'<span class="pill est">estimación</span>':''}</span><h4>${esc(m.name||'Comida')}</h4><span class="k">${Math.round(m.kcal*k)} kcal</span> <span class="t">P ${Math.round(m.p*k)} · C ${Math.round(m.c*k)} · G ${Math.round(m.f*k)} · ${esc((PORC.find(p=>p[0]===m.por)||PORC[2])[1])}</span>${m.note?`<span class="t" style="display:block">${esc(m.note)}</span>`:''}</span></button>`}).join(''):'<div class="card"><p>Aún no hay comidas este día. Haz una foto antes de comer: la hora se guarda sola. No hay horarios fijos.</p></div>';
+ h+=`<div class="card" style="margin-top:12px"><h3>¿Qué cocino con lo que tengo?</h3><p class="mut" style="margin:4px 0 8px">Foto de tu nevera, despensa o ingredientes (hasta 3) y te propongo recetas fáciles, saludables y con proteína.</p>
+ ${recImgs.length?`<div class="recth">${recImgs.map((u,i)=>`<button data-recdel="${i}" aria-label="Quitar foto"><img src="${u}" alt=""><span>×</span></button>`).join('')}</div>`:''}
+ <div class="acts" style="margin-bottom:8px"><button class="btn" id="recph" style="flex:1" ${recImgs.length>=3?'disabled':''}>${IC.cam} ${recImgs.length?'Añadir otra foto':'Foto de ingredientes'}</button></div>
+ <label class="fld"><textarea id="recnote" rows="2" placeholder="Opcional: tengo 15 min, sin horno, quiero algo para la cena…"></textarea></label>
+ <button class="btn p w" id="recgo" style="margin-top:8px" ${recImgs.length?'':'disabled'}>Recomiéndame recetas</button><div id="recans" class="mut" style="margin-top:8px;white-space:pre-wrap;color:var(--ink)">${recAns}</div></div>`;
  h+=`<div class="card" style="margin-top:12px"><h3>Pregúntale a la IA</h3><p class="mut" style="margin:4px 0 8px">Porciones sin balanza, qué pedir fuera de casa, cómo llegar a tu proteína…</p><label class="fld"><textarea id="aiq" rows="2" placeholder="Ej. ¿Cuánto arroz es una porción si no tengo balanza?"></textarea></label><button class="btn p w" id="aiask" style="margin-top:8px">Preguntar</button><div id="aians" class="mut" style="margin-top:8px;white-space:pre-wrap"></div></div>`;
  h+=`<details class="card" style="margin-top:12px" ${goalOpen?'open':''}><summary style="cursor:pointer;font-weight:600">Ajustes de objetivos e IA de fotos</summary>
  <label class="chk" style="display:flex;gap:8px;align-items:center;margin:6px 0 8px"><input type="checkbox" id="gauto" ${S.goal.auto?'checked':''}> Calorías automáticas (metabolismo + pasos + entreno)</label>
@@ -1244,9 +1257,10 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&document.getElementById('she
 /* =====================================================================
    EVENTOS
    ===================================================================== */
-const photo=document.getElementById('photo');let photoFor=null;
+const photo=document.getElementById('photo'),recin=document.getElementById('recin');let photoFor=null;
 const tfin=document.getElementById('tfin');
 tfin.addEventListener('change',async()=>{const f=tfin.files[0];tfin.value='';if(!f||!tfD||!tfSlot)return;try{tfD.d=document.getElementById('tfdate')?.value||tfD.d;tfD.imgs[tfSlot]=await shrink(f,1100,.82);tfSheet()}catch(e){toast('No se pudo leer la foto.')}});
+recin.addEventListener('change',async()=>{const fs=[...recin.files].slice(0,3-recImgs.length);recin.value='';for(const f of fs){try{recImgs.push(await shrink(f,900,.75))}catch(e){toast('No se pudo leer la foto.')}}recAns='';if(view==='com'){const y=scrollY;renderCom();scrollTo(0,y)}});
 photo.addEventListener('change',async()=>{const f=photo.files[0];photo.value='';if(!f)return;if(photoFor==='extra'&&draft){try{draft._extra=draft._extra||[];if(draft._extra.length<2)draft._extra.push(await shrink(f));mealSheet()}catch(e){toast('No se pudo leer la foto.')}}else if(photoFor==='draft'&&draft){try{draft._data=await shrink(f);draft.img=true;readDraft();mealSheet()}catch(e){toast('No se pudo leer la foto.')}}else newMeal(f)});
 document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)go(b.dataset.v)});
 document.addEventListener('click',async e=>{
@@ -1266,6 +1280,9 @@ document.addEventListener('click',async e=>{
  if(t.dataset.ntdel){S.nt.x[t.dataset.ntdel]=Date.now();ntPrune();save();renderHdr();notesSheet();return}
  if(t.dataset.ntall){const k=t.dataset.ntall;notes().forEach(n=>S.nt[k][n[3]]=Date.now());save();renderHdr();if(k==='x'){toast('Avisos borrados');}notesSheet();return}
  if(t.id==='streak'){go('pro');return}
+ if(t.id==='recph'){recin.click();return}
+ if(t.dataset.recdel!=null){recImgs.splice(+t.dataset.recdel,1);recAns='';const y=scrollY;renderCom();scrollTo(0,y);return}
+ if(t.id==='recgo'){const o=document.getElementById('recans');if(!recImgs.length){toast('Primero haz una foto.');return}if(!S.api.url){o.textContent='Conecta tu proxy de IA en Ajustes (abajo).';return}t.disabled=true;o.textContent='Mirando tus ingredientes…';try{const r=await recipesAI((document.getElementById('recnote')?.value||'').trim());recAns=md(r.answer)+(r.prov?`\n— ${esc(PROV[r.prov]||r.prov)}`:'');o.innerHTML=recAns}catch(x){o.textContent='No se pudo responder ('+x.message+'). Si dice «sin_imagen», actualiza el script del proxy.'}t.disabled=false;return}
  if(t.id==='aiask'){const q=(document.getElementById('aiq')?.value||'').trim(),o=document.getElementById('aians');if(!q){toast('Escribe tu pregunta.');return}if(!S.api.url){o.textContent='Conecta tu proxy de IA en Ajustes (abajo).';return}t.disabled=true;o.textContent='Pensando…';try{const r=await askAI(q);o.style.color='var(--ink)';o.innerHTML=md(r.answer)+(r.prov?`\n— ${esc(PROV[r.prov]||r.prov)}`:'')}catch(x){o.textContent='No se pudo responder ('+x.message+').'}t.disabled=false;return}
  if(t.dataset.day){sel=t.dataset.day;sub='ses';go('hoy');return}
  if(t.id==='tfnew'){tfD=null;tfSheet();return}
