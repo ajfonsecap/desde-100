@@ -126,6 +126,7 @@ li{margin:4px 0}
 .bad li::marker{color:var(--bad)}
 .sec{margin-top:16px}
 .sec h3{margin-bottom:6px}
+#nb[hidden]{display:none!important}.ntacts{display:flex;gap:8px;justify-content:flex-end;margin:0 0 10px}.ntacts .btn{font-size:13px;padding:7px 12px}.ntrow{display:flex;gap:8px;align-items:flex-start}.ntrow .daycard{flex:1}.ntrow.rd .daycard{opacity:.6}.ntrow .h{display:flex;align-items:center;gap:8px}.ntrow .h small{margin-left:auto;font-size:11.5px}.ntdot{width:9px;height:9px;border-radius:50%;background:var(--ac);flex:none}.ntdel{flex:none;width:38px;height:38px;margin-top:6px;border-radius:12px;border:1px solid var(--ln);background:var(--sf);color:var(--mu);font-size:15px}
 .daycard{display:block;width:100%;text-align:left;background:var(--sf);border:1px solid var(--ln);border-radius:16px;padding:12px 14px;margin-bottom:10px}
 .daycard .h{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
 .daycard b{font-family:var(--hf);letter-spacing:-.02em;font-size:16.5px;font-weight:600}
@@ -591,7 +592,7 @@ const DEF_EQ={handle:2,bar:3,plates:[[1.25,4],[2.5,4],[5,4]],blue:3,blueN:3,ell:
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S||typeof S!=='object')S={};
-function norm(){S.logs=S.logs||{};S.start=S.start||today;S.height=S.height||177;S.body=S.body||[{d:today,w:100,c:107,init:1}];S.eq=S.eq||JSON.parse(JSON.stringify(DEF_EQ));S.meals=S.meals||[];S.goal=S.goal||{kcal:2300,p:150,c:220,f:75};S.api=S.api||{url:''};S.user=S.user||{name:''};S.ch=S.ch||{days:['lun','mie','vie']};S.gym=S.gym||{};S.gymN=S.gymN||{};S.fav=S.fav||[];S.th=S.th||'light';S.tf=S.tf||[];if(S.eq.blue===1&&!S.eqMig){S.eq.blue=3}S.eqMig=1;if(S.body.length===1&&S.body[0].init&&S.body[0].w===100&&S.body[0].fat==null)S.body=[{d:'2026-12-07',w:102,c:107,fat:33,mus:29,init:1,src:'análisis del gimnasio'}]}
+function norm(){S.logs=S.logs||{};S.start=S.start||today;S.height=S.height||177;S.body=S.body||[{d:today,w:100,c:107,init:1}];S.eq=S.eq||JSON.parse(JSON.stringify(DEF_EQ));S.meals=S.meals||[];S.goal=S.goal||{kcal:2300,p:150,c:220,f:75};S.api=S.api||{url:''};S.user=S.user||{name:''};S.ch=S.ch||{days:['lun','mie','vie']};S.gym=S.gym||{};S.nt=S.nt||{r:{},x:{}};S.gymN=S.gymN||{};S.fav=S.fav||[];S.th=S.th||'light';S.tf=S.tf||[];if(S.eq.blue===1&&!S.eqMig){S.eq.blue=3}S.eqMig=1;if(S.body.length===1&&S.body[0].init&&S.body[0].w===100&&S.body[0].fat==null)S.body=[{d:'2026-12-07',w:102,c:107,fat:33,mus:29,init:1,src:'análisis del gimnasio'}]}
 norm();
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('No hay espacio para guardar. Borra fotos antiguas.')}};
 save();
@@ -896,20 +897,20 @@ function retoStats(){
 function latest(f){const b=[...S.body].filter(x=>x[f]!=null).sort((a,b)=>a.d<b.d?-1:1);return b[b.length-1]}
 function notes(){
  const L=[],k=todayK(),s=S.logs[sk(k)],td=D.find(x=>x.k===k),lb=latest('w');
- if(!lb||(new Date(today)-new Date(lb.d))/864e5>=7)L.push(['Pesaje semanal','Súbete a la báscula y registra peso, % grasa, % músculo y cintura.','pro']);
- if(td.type==='f'&&!s?.done&&!S.gym[today])L.push(['Hoy toca '+td.t,td.s+'. Empieza en modo guiado.','ent']);
- if(s&&s.done&&s.post==null)L.push(['Registra tu rodilla','Falta el dolor al terminar la sesión.','ent']);
+ if(!lb||(new Date(today)-new Date(lb.d))/864e5>=7)L.push(['Pesaje semanal','Súbete a la báscula y registra peso, % grasa, % músculo y cintura.','pro','peso:'+(lb?lb.d:'0')]);
+ if(td.type==='f'&&!s?.done&&!S.gym[today])L.push(['Hoy toca '+td.t,td.s+'. Empieza en modo guiado.','ent','ent:'+today]);
+ if(s&&s.done&&s.post==null)L.push(['Registra tu rodilla','Falta el dolor al terminar la sesión.','ent','rod:'+today]);
  const ld=Object.values(S.logs).filter(x=>x.done&&x.pre!=null&&x.post!=null).sort((a,b)=>a.d<b.d?-1:1).pop();
- if(ld&&(ld.post-ld.pre>=2||ld.post>=5))L.push(['Atención a tu rodilla','En tu última sesión el dolor subió. Baja la carga de pierna 20–30% y, si persiste, consulta con un médico o fisioterapeuta.','mas']);
- if(new Date().getHours()>=14&&!S.meals.some(m=>m.d===today))L.push(['Sin comidas hoy','Haz una foto de tu próxima comida.','com']);
- return L;
+ if(ld&&(ld.post-ld.pre>=2||ld.post>=5))L.push(['Atención a tu rodilla','En tu última sesión el dolor subió. Baja la carga de pierna 20–30% y, si persiste, consulta con un médico o fisioterapeuta.','mas','rodalt:'+ld.d]);
+ if(new Date().getHours()>=14&&!S.meals.some(m=>m.d===today))L.push(['Sin comidas hoy','Haz una foto de tu próxima comida.','com','com:'+today]);
+ return L.filter(n=>!S.nt.x[n[3]]);
 }
 function renderHdr(){
  const nmU=(S.user.name||'').trim();
  document.getElementById('av').textContent=(nmU[0]||'D').toUpperCase();
  document.getElementById('hname').textContent=nmU||'Desde 100';
  document.getElementById('stk').textContent=retoStats().st;
- const n=notes().length,b=document.getElementById('nb');b.hidden=!n;b.textContent=n;
+ const n=notes().filter(x=>!S.nt.r[x[3]]).length,b=document.getElementById('nb');b.hidden=!n;b.textContent=n;
 }
 function ringSVG(v,max){const r=50,c=2*Math.PI*r,p=Math.min(1,max?v/max:0);return `<svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="${r}" fill="none" style="stroke:var(--ln)" stroke-width="10"/><circle cx="60" cy="60" r="${r}" fill="none" stroke="${v>max?'#ff5f6d':'#7fdcb5'}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${c*p} ${c}" transform="rotate(-90 60 60)"/></svg>`}
 function retoCard(full){
@@ -1030,11 +1031,12 @@ function daySheet(d){
  openSheet();
 }
 function notesSheet(){
- const L=notes();
+ const L=notes(),u=L.filter(n=>!S.nt.r[n[3]]).length;
  document.getElementById('mi').innerHTML=`<div class="hd"><h2 id="mt">Avisos</h2><button class="x" data-close aria-label="Cerrar">✕</button></div>
- ${L.length?L.map(n=>`<button class="daycard" data-goview="${n[2]}"><div class="h"><b>${esc(n[0])}</b></div><p>${esc(n[1])}</p></button>`).join(''):'<p class="mut">Todo al día. Sigue así: disciplina y constancia.</p>'}`;
+ ${L.length?`<div class="ntacts">${u?'<button class="btn" data-ntall="r">Marcar todo leído</button>':''}<button class="btn" data-ntall="x" style="color:var(--bad)">Borrar todo</button></div>`+L.map(n=>{const rd=!!S.nt.r[n[3]];return `<div class="ntrow${rd?' rd':''}"><button class="daycard" data-ntgo="${esc(n[3])}" data-goto="${n[2]}"><div class="h">${rd?'':'<i class="ntdot" aria-hidden="true"></i>'}<b>${esc(n[0])}</b>${rd?'<small class="mut">Leído</small>':''}</div><p>${esc(n[1])}</p></button><button class="ntdel" data-ntdel="${esc(n[3])}" aria-label="Borrar aviso: ${esc(n[0])}">✕</button></div>`}).join(''):'<p class="mut">Todo al día. Sigue así: disciplina y constancia.</p>'}`;
  openSheet();
 }
+function ntPrune(){const lim=Date.now()-60*864e5;['r','x'].forEach(k=>Object.keys(S.nt[k]).forEach(i=>{if(S.nt[k][i]<lim)delete S.nt[k][i]}))}
 function modeSheet(k){
  document.getElementById('mi').innerHTML=`<div class="hd"><h2 id="mt">¿Cómo quieres entrenar?</h2><button class="x" data-close aria-label="Cerrar">✕</button></div>
  <button class="daycard" data-guided="${k}"><div class="h"><b>Guiado</b></div><p>Pantalla completa, ejercicio a ejercicio, con animación, registro de la serie y descanso automático.</p></button>
@@ -1220,6 +1222,9 @@ document.addEventListener('click',async e=>{
  if(t.dataset.free){closeSheet();sel=t.dataset.free;sub='ses';go('hoy');return}
  if(t.id==='sos'){startGuided('sos');return}
  if(t.id==='bell'){notesSheet();return}
+ if(t.dataset.ntgo){S.nt.r[t.dataset.ntgo]=Date.now();ntPrune();save();renderHdr();closeSheet();const v=t.dataset.goto;if(v==='ent'){sub='ses';sel=todayK();go('hoy')}else go(v);return}
+ if(t.dataset.ntdel){S.nt.x[t.dataset.ntdel]=Date.now();ntPrune();save();renderHdr();notesSheet();return}
+ if(t.dataset.ntall){const k=t.dataset.ntall;notes().forEach(n=>S.nt[k][n[3]]=Date.now());save();renderHdr();if(k==='x'){toast('Avisos borrados');}notesSheet();return}
  if(t.id==='streak'){go('pro');return}
  if(t.id==='aiask'){const q=(document.getElementById('aiq')?.value||'').trim(),o=document.getElementById('aians');if(!q){toast('Escribe tu pregunta.');return}if(!S.api.url){o.textContent='Conecta tu proxy de IA en Ajustes (abajo).';return}t.disabled=true;o.textContent='Pensando…';try{const r=await askAI(q);o.style.color='var(--ink)';o.innerHTML=md(r.answer)+(r.prov?`\n— ${esc(PROV[r.prov]||r.prov)}`:'')}catch(x){o.textContent='No se pudo responder ('+x.message+').'}t.disabled=false;return}
  if(t.dataset.day){sel=t.dataset.day;sub='ses';go('hoy');return}
