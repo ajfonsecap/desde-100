@@ -126,6 +126,13 @@ function buildJob(body) {
   else ctx.push('El usuario no indicó el tamaño del plato: dedúcelo de la imagen.');
   if (body.answer) ctx.push('Respuesta del usuario a tu pregunta anterior: ' + String(body.answer).slice(0, 300) + '. No vuelvas a preguntar lo mismo.');
 
+  // Conversación corta que manda la app (últimos mensajes, máx. 30 min): así cualquier IA continúa donde iba la otra
+  const hist = (Array.isArray(body.history) ? body.history : []).slice(-8).map(function (m) {
+    return (m && m.r === 'a' ? 'Asistente: ' : 'Usuario: ') + String(m && m.t || '').slice(0, 1200);
+  }).join('\n');
+  const histTxt = hist ? '\n\nConversación previa con este usuario (continúa desde aquí, sin repetir lo ya dicho y sin saludar de nuevo):\n' + hist : '';
+  const left = body.kcalLeft ? ' Hoy le quedan ~' + Math.round(body.kcalLeft) + ' kcal y ~' + Math.round(body.protLeft || 0) + ' g de proteína.' : '';
+
   if (body.mode === 'ask') {
     const q = String(body.question || '').trim().slice(0, 1500);
     if (!q) return { error: 'sin_pregunta' };
@@ -134,7 +141,8 @@ function buildJob(body) {
       text: 'Eres el asistente de nutrición y entrenamiento de la app Desde 100: recomposición corporal, ' +
         'hombre de 26 años, ~100 kg, rodilla sensible (sin saltos). Responde en español, breve (máx. 120 palabras), ' +
         'práctico y con cantidades caseras (tazas, cucharadas, palmas) porque no tiene balanza. ' +
-        'No des diagnósticos médicos; si hay dolor o síntomas, recomienda médico o fisioterapeuta.\n\nPregunta: ' + q
+        'No des diagnósticos médicos; si hay dolor o síntomas, recomienda médico o fisioterapeuta. ' +
+        'No menciones qué modelo o empresa de IA eres.' + left + histTxt + '\n\nNuevo mensaje del usuario: ' + q
     };
   }
 
@@ -148,6 +156,7 @@ function buildJob(body) {
     const extra = [];
     if (body.note) extra.push('Indicaciones del usuario: ' + String(body.note).slice(0, 300) + '.');
     if (body.kcalLeft) extra.push('Le quedan ~' + Math.round(body.kcalLeft) + ' kcal y ~' + Math.round(body.protLeft || 0) + ' g de proteína para hoy; ajusta las porciones a eso.');
+    extra.push('No menciones qué modelo o empresa de IA eres.');
     return {
       mode: 'recipes', imgs: ims,
       text: 'Eres cocinero y nutricionista de la app Desde 100 (recomposición corporal, hombre de 26 años, ~100 kg, ' +
@@ -156,7 +165,7 @@ function buildJob(body) {
         'utensilios de casa, nada frito en mucho aceite) usando sobre todo lo que se ve; puedes suponer básicos (sal, especias, aceite, huevos si no se ven, dilo). ' +
         'Para cada receta: **nombre**, tiempo, ingredientes con medidas caseras (tazas, cucharadas, palmas; no tiene balanza), 3–5 pasos cortos, ' +
         'y "≈ kcal · g proteína" por porción. Prioriza la que más proteína tenga. Español, formato con viñetas, máx. 320 palabras, sin títulos con #. ' +
-        extra.join(' ')
+        extra.join(' ') + histTxt
     };
   }
 

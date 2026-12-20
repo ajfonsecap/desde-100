@@ -127,6 +127,7 @@ li{margin:4px 0}
 .sec{margin-top:16px}
 .sec h3{margin-bottom:6px}
 #nb[hidden]{display:none!important}
+.chat{display:flex;flex-direction:column;gap:8px;margin:0 0 10px;max-height:60vh;overflow-y:auto}.cb{padding:9px 12px;border-radius:16px;font-size:14px;line-height:1.45;white-space:pre-wrap;max-width:88%}.cb.u{align-self:flex-end;background:var(--ac);color:#fff;border-bottom-right-radius:5px}.cb.a{align-self:flex-start;background:var(--sf);border:1px solid var(--ln);border-bottom-left-radius:5px}.cb.typing{color:var(--mu);font-style:italic}.cb.err{align-self:center;font-size:12.5px;color:#c0392b}
 .coach .ct,.coach .ct.warn{display:block;color:inherit;font-weight:400;border-top:0;border-right:0;border-bottom:0;padding:10px 12px;border-radius:12px;margin-bottom:8px;background:var(--sf);border-left:4px solid #7fdcb5}.coach .ct.warn{border-left:4px solid #ff9f43;background:var(--sf)}.coach .ct.info{border-left-color:var(--ac)}.coach .ct b{font-size:14.5px}.coach .ct p{margin:4px 0 0;font-size:13.5px;color:var(--mu)}
 .recth{display:flex;gap:8px;margin-bottom:8px}.recth button{position:relative;width:72px;height:72px;border-radius:12px;overflow:hidden;padding:0;border:1px solid var(--ln);background:none}.recth img{width:100%;height:100%;object-fit:cover}.recth span{position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;background:#000a;color:#fff;font-size:14px;line-height:20px}.ntacts{display:flex;gap:8px;justify-content:flex-end;margin:0 0 10px}.ntacts .btn{font-size:13px;padding:7px 12px}.ntrow{display:flex;gap:8px;align-items:flex-start}.ntrow .daycard{flex:1}.ntrow.rd .daycard{opacity:.6}.ntrow .h{display:flex;align-items:center;gap:8px}.ntrow .h small{margin-left:auto;font-size:11.5px}.ntdot{width:9px;height:9px;border-radius:50%;background:var(--ac);flex:none}.ntdel{flex:none;width:38px;height:38px;margin-top:6px;border-radius:12px;border:1px solid var(--ln);background:var(--sf);color:var(--mu);font-size:15px}
 .daycard{display:block;width:100%;text-align:left;background:var(--sf);border:1px solid var(--ln);border-radius:16px;padding:12px 14px;margin-bottom:10px}
@@ -727,18 +728,32 @@ function shrink(file,max=640,q=.72){return new Promise((res,rej)=>{const url=URL
      {name:"Arroz con pollo", kcal:620, protein:35, carbs:72, fat:18, confidence:0.6}
    Nunca pongas una clave de API en este archivo: guárdala en el servidor proxy. */
 const PROV={gemini:'Gemini',groq:'Groq (gratis)',github:'GitHub Models (gratis)',openai:'ChatGPT',claude:'Claude'};
-let recImgs=[],recAns='';
-async function recipesAI(note){
+/* Asistente de comida: una sola conversación corta, guardada en el teléfono y borrada tras 30 min sin uso.
+   El contexto viaja con cada mensaje, así que da igual qué IA responda (Gemini, Groq, GitHub…). */
+let recImgs=[],aiBusy=false;const CHAT_TTL=30*60e3;
+function chatMsgs(){if(S.chat&&Date.now()-S.chat.at<CHAT_TTL)return S.chat.m;if(S.chat){delete S.chat;save()}return[]}
+async function aiPost(o){
  const url=(S.api.url||'').trim();if(!url)throw new Error('NO_API');
+ const r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...o,token:S.api.token||''})});
+ if(!r.ok)throw new Error('HTTP '+r.status);const j=await r.json();if(j.error)throw new Error(j.error);return String(j.answer||'');
+}
+async function chatSend(q){
+ const hist=chatMsgs().slice(-8).map(m=>({r:m.r,t:m.t.slice(0,1200)})),imgs=recImgs.slice();
  const t=tot(mealsOf(today)),kl=Math.max(0,goalK(today)-t.kcal),pl=Math.max(0,S.goal.p-t.p);
- const r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({mode:'recipes',images:recImgs,note,kcalLeft:kl,protLeft:pl,token:S.api.token||''})});
- if(!r.ok)throw new Error('HTTP '+r.status);const j=await r.json();if(j.error)throw new Error(j.error);return{answer:String(j.answer||''),prov:j.provider||''};
+ const ans=imgs.length?await aiPost({mode:'recipes',images:imgs,note:q,history:hist,kcalLeft:kl,protLeft:pl}):await aiPost({mode:'ask',question:q,history:hist,kcalLeft:kl,protLeft:pl});
+ const m=chatMsgs().slice();m.push({r:'u',t:(imgs.length?`📷 ${imgs.length} foto${imgs.length>1?'s':''} de ingredientes`+(q?' · ':''):'')+q});m.push({r:'a',t:ans});
+ S.chat={at:Date.now(),m:m.slice(-12)};recImgs=[];save();
 }
-async function askAI(q){
- const url=(S.api.url||'').trim();if(!url)throw new Error('NO_API');
- const r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({mode:'ask',question:q,token:S.api.token||''})});
- if(!r.ok)throw new Error('HTTP '+r.status);const j=await r.json();if(j.error)throw new Error(j.error);return{answer:String(j.answer||''),prov:j.provider||''};
+function aiboxHTML(pending,err){
+ const M=chatMsgs(),ph=recImgs.length?'Opcional: tengo 15 min, sin horno, es para la cena…':(M.length?'Sigue la conversación…':'Ej. ¿Qué me recomiendas cenar hoy?');
+ return `<div class="h2r"><h3 style="margin:0">Asistente de comida</h3>${M.length?'<button class="btn sm" id="chatnew">Nueva conversación</button>':''}</div>
+ <p class="mut" style="margin:4px 0 8px">${M.length?'Recuerda lo que hablamos en los últimos 30 min; después empieza de cero.':'Pregúntale qué comer, porciones sin balanza o qué pedir fuera. O manda fotos de tu nevera o ingredientes y te da recetas fáciles y saludables.'}</p>
+ ${M.length||pending?`<div class="chat">${M.map(m=>`<div class="cb ${m.r}">${m.r==='a'?md(m.t):esc(m.t)}</div>`).join('')}${pending?`<div class="cb u">${esc(pending)}</div><div class="cb a typing">Pensando…</div>`:''}${err?`<div class="cb err">${esc(err)}</div>`:''}</div>`:''}
+ ${recImgs.length?`<div class="recth">${recImgs.map((u,i)=>`<button data-recdel="${i}" aria-label="Quitar foto"><img src="${u}" alt=""><span>×</span></button>`).join('')}</div>`:''}
+ <label class="fld"><textarea id="aiq" rows="2" placeholder="${ph}"></textarea></label>
+ <div class="acts" style="margin-top:8px"><button class="btn" id="recph" ${recImgs.length>=3||pending?'disabled':''} aria-label="Fotos de ingredientes">${IC.cam} ${recImgs.length?'Otra foto':'Fotos'}</button><button class="btn p" id="aiask" style="flex:1" ${pending?'disabled':''}>${recImgs.length?'Recetas con '+(recImgs.length>1?'estas fotos':'esta foto'):'Enviar'}</button></div>`;
 }
+function aiboxUpd(p,e){const b=document.getElementById('aibox');if(b)b.innerHTML=aiboxHTML(p,e)}
 /* Báscula: Femmto → Salud → Atajo del iPhone → proxy → aquí */
 /* Objetivo de calorías: metabolismo basal (Femmto) × 1,2 + pasos + entreno − 500, nunca por debajo del basal */
 const STEP_GOAL=8000;let goalOpen=false;
@@ -795,12 +810,7 @@ function renderCom(){
  <small style="display:block;margin-top:10px;font-weight:500">${t.kcal>g.kcal?'Por encima del objetivo: compensa con proteína magra y verduras el resto del día.':g.p-t.p>0?'Te faltan ~'+Math.round(g.p-t.p)+' g de proteína.':'Objetivo de proteína cumplido.'}</small></div>
  <div class="acts" style="margin-bottom:12px"><button class="btn p" id="addph" style="flex:1">${IC.cam} Foto de comida</button><button class="btn" id="addnp">Sin foto</button></div>`;
  h+=list.length?list.map(m=>{const k=pm(m.por);return `<button class="meal" data-meal="${m.id}"><span class="ph" ${m.img?`data-img="${m.id}"`:''}>${m.img?'':'sin foto'}</span><span><span class="t">${hhmm(m.ts)} · ${(m.tags||[]).map(x=>`<span class="pill">${esc(x)}</span>`).join('')}${m.src!=='manual'?'<span class="pill est">estimación</span>':''}</span><h4>${esc(m.name||'Comida')}</h4><span class="k">${Math.round(m.kcal*k)} kcal</span> <span class="t">P ${Math.round(m.p*k)} · C ${Math.round(m.c*k)} · G ${Math.round(m.f*k)} · ${esc((PORC.find(p=>p[0]===m.por)||PORC[2])[1])}</span>${m.note?`<span class="t" style="display:block">${esc(m.note)}</span>`:''}</span></button>`}).join(''):'<div class="card"><p>Aún no hay comidas este día. Haz una foto antes de comer: la hora se guarda sola. No hay horarios fijos.</p></div>';
- h+=`<div class="card" style="margin-top:12px"><h3>¿Qué cocino con lo que tengo?</h3><p class="mut" style="margin:4px 0 8px">Foto de tu nevera, despensa o ingredientes (hasta 3) y te propongo recetas fáciles, saludables y con proteína.</p>
- ${recImgs.length?`<div class="recth">${recImgs.map((u,i)=>`<button data-recdel="${i}" aria-label="Quitar foto"><img src="${u}" alt=""><span>×</span></button>`).join('')}</div>`:''}
- <div class="acts" style="margin-bottom:8px"><button class="btn" id="recph" style="flex:1" ${recImgs.length>=3?'disabled':''}>${IC.cam} ${recImgs.length?'Añadir otra foto':'Foto de ingredientes'}</button></div>
- <label class="fld"><textarea id="recnote" rows="2" placeholder="Opcional: tengo 15 min, sin horno, quiero algo para la cena…"></textarea></label>
- <button class="btn p w" id="recgo" style="margin-top:8px" ${recImgs.length?'':'disabled'}>Recomiéndame recetas</button><div id="recans" class="mut" style="margin-top:8px;white-space:pre-wrap;color:var(--ink)">${recAns}</div></div>`;
- h+=`<div class="card" style="margin-top:12px"><h3>Pregúntale a la IA</h3><p class="mut" style="margin:4px 0 8px">Porciones sin balanza, qué pedir fuera de casa, cómo llegar a tu proteína…</p><label class="fld"><textarea id="aiq" rows="2" placeholder="Ej. ¿Cuánto arroz es una porción si no tengo balanza?"></textarea></label><button class="btn p w" id="aiask" style="margin-top:8px">Preguntar</button><div id="aians" class="mut" style="margin-top:8px;white-space:pre-wrap"></div></div>`;
+ h+=`<div class="card" id="aibox" style="margin-top:12px">${aiboxHTML()}</div>`;
  h+=`<details class="card" style="margin-top:12px" ${goalOpen?'open':''}><summary style="cursor:pointer;font-weight:600">Ajustes de objetivos e IA de fotos</summary>
  <label class="chk" style="display:flex;gap:8px;align-items:center;margin:6px 0 8px"><input type="checkbox" id="gauto" ${S.goal.auto?'checked':''}> Calorías automáticas (metabolismo + pasos + entreno)</label>
  <label class="chk" style="display:flex;gap:8px;align-items:center;margin:0 0 8px"><input type="checkbox" id="gsteps" ${S.goal.stepsAdd?'checked':''}> Sumar lo que quemo caminando a lo que puedo comer</label>
@@ -836,7 +846,7 @@ function mealSheet(){
  ${m._data?`<p class="mut" style="margin:6px 0 4px">¿Tamaño del plato? (opcional)</p><div class="chips" style="margin-top:0">${PLATES.map(([k,n])=>`<button class="sm ${(m.plate||'')===k?'on':''}" data-plate="${k}">${n}</button>`).join('')}</div>
  <p class="mut" style="margin:8px 0 4px">Más vistas del mismo plato (opcional, hasta 2): de lado o de cerca ayudan a calcular la altura.</p>
  <div class="xviews">${(m._extra||[]).map((x,i)=>`<span><img src="${x}" alt="Vista ${i+2}"><button data-xdel="${i}" aria-label="Quitar vista ${i+2}">✕</button></span>`).join('')}${(m._extra||[]).length<2?`<button class="xadd" id="m_more">${IC.cam}<small>+ vista</small></button>`:''}</div>`:''}
- <button class="btn p w" id="m_auto" style="margin-top:10px" ${m._data?'':'disabled'}>✨ Analizar ${(m._extra||[]).length?(m._extra.length+1)+' fotos':'foto'} con IA</button><p class="mut" id="m_autom">${S.api.url?(m._ai?`Estimación de la ración completa${m._ai.conf?' · confianza '+(typeof m._ai.conf==='number'?Math.round(m._ai.conf*100)+'%':m._ai.conf):''}${m._ai.prov?' · por '+(PROV[m._ai.prov]||m._ai.prov):''}. Ahora marca cuánto comiste.`:'La IA reconoce cada alimento y estima los gramos. Orden: Gemini → ChatGPT → Claude.'):'Conecta tu proxy de IA en Comidas → Ajustes. Mientras tanto, usa las plantillas de abajo.'}</p>
+ <button class="btn p w" id="m_auto" style="margin-top:10px" ${m._data?'':'disabled'}>✨ Analizar ${(m._extra||[]).length?(m._extra.length+1)+' fotos':'foto'} con IA</button><p class="mut" id="m_autom">${S.api.url?(m._ai?`Estimación de la ración completa${m._ai.conf?' · confianza '+(typeof m._ai.conf==='number'?Math.round(m._ai.conf*100)+'%':m._ai.conf):''}. Ahora marca cuánto comiste.`:'La IA reconoce cada alimento y estima los gramos. Orden: Gemini → ChatGPT → Claude.'):'Conecta tu proxy de IA en Comidas → Ajustes. Mientras tanto, usa las plantillas de abajo.'}</p>
  ${m._ai&&m._ai.items.length?`<div class="rows" style="margin:6px 0">${m._ai.items.map(x=>`<div><span>${esc(x.food)}</span><b>~${Math.round(x.grams)} g · ${Math.round(x.kcal)} kcal</b></div>`).join('')}</div>${m._ai.tip?`<p class="mut">💡 ${esc(m._ai.tip)}</p>`:''}`:''}
  ${m._ai&&m._ai.ask?`<div class="hint" style="margin-top:8px"><b>La IA pregunta:</b> ${esc(m._ai.ask)}<div class="grid2" style="grid-template-columns:minmax(0,1fr) auto;margin-top:8px"><label class="fld"><input id="m_ans" placeholder="Tu respuesta" aria-label="Respuesta a la IA"></label><button class="btn p" id="m_reask">Recalcular</button></div></div>`:''}
  <b style="font-size:14px">O elige el plato más parecido</b><div class="presets">${PRESETS.map((p,i)=>`<button data-pre="${i}">${esc(p[0])}<small>${p[1]} kcal · P${p[2]} C${p[3]} G${p[4]}</small></button>`).join('')}</div></div>
@@ -1295,7 +1305,7 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&document.getElementById('she
 const photo=document.getElementById('photo'),recin=document.getElementById('recin');let photoFor=null;
 const tfin=document.getElementById('tfin');
 tfin.addEventListener('change',async()=>{const f=tfin.files[0];tfin.value='';if(!f||!tfD||!tfSlot)return;try{tfD.d=document.getElementById('tfdate')?.value||tfD.d;tfD.imgs[tfSlot]=await shrink(f,1100,.82);tfSheet()}catch(e){toast('No se pudo leer la foto.')}});
-recin.addEventListener('change',async()=>{const fs=[...recin.files].slice(0,3-recImgs.length);recin.value='';for(const f of fs){try{recImgs.push(await shrink(f,900,.75))}catch(e){toast('No se pudo leer la foto.')}}recAns='';if(view==='com'){const y=scrollY;renderCom();scrollTo(0,y)}});
+recin.addEventListener('change',async()=>{const fs=[...recin.files].slice(0,3-recImgs.length);recin.value='';for(const f of fs){try{recImgs.push(await shrink(f,900,.75))}catch(e){toast('No se pudo leer la foto.')}}aiboxUpd()});
 photo.addEventListener('change',async()=>{const f=photo.files[0];photo.value='';if(!f)return;if(photoFor==='extra'&&draft){try{draft._extra=draft._extra||[];if(draft._extra.length<2)draft._extra.push(await shrink(f));mealSheet()}catch(e){toast('No se pudo leer la foto.')}}else if(photoFor==='draft'&&draft){try{draft._data=await shrink(f);draft.img=true;readDraft();mealSheet()}catch(e){toast('No se pudo leer la foto.')}}else newMeal(f)});
 document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)go(b.dataset.v)});
 document.addEventListener('click',async e=>{
@@ -1317,9 +1327,12 @@ document.addEventListener('click',async e=>{
  if(t.id==='streak'){go('pro');return}
  if(t.id==='stepsok'){const el=document.getElementById('stepsin'),v=parseInt(String(el.value).replace(/\D/g,''));if(v>=0&&v<100000){S.steps[today]=v;save();toast('Pasos guardados: '+v.toLocaleString('es-CO'))}else{delete S.steps[today];save()}renderIni();return}
  if(t.id==='recph'){recin.click();return}
- if(t.dataset.recdel!=null){recImgs.splice(+t.dataset.recdel,1);recAns='';const y=scrollY;renderCom();scrollTo(0,y);return}
- if(t.id==='recgo'){const o=document.getElementById('recans');if(!recImgs.length){toast('Primero haz una foto.');return}if(!S.api.url){o.textContent='Conecta tu proxy de IA en Ajustes (abajo).';return}t.disabled=true;o.textContent='Mirando tus ingredientes…';try{const r=await recipesAI((document.getElementById('recnote')?.value||'').trim());recAns=md(r.answer)+(r.prov?`\n— ${esc(PROV[r.prov]||r.prov)}`:'');o.innerHTML=recAns}catch(x){o.textContent='No se pudo responder ('+x.message+'). Si dice «sin_imagen», actualiza el script del proxy.'}t.disabled=false;return}
- if(t.id==='aiask'){const q=(document.getElementById('aiq')?.value||'').trim(),o=document.getElementById('aians');if(!q){toast('Escribe tu pregunta.');return}if(!S.api.url){o.textContent='Conecta tu proxy de IA en Ajustes (abajo).';return}t.disabled=true;o.textContent='Pensando…';try{const r=await askAI(q);o.style.color='var(--ink)';o.innerHTML=md(r.answer)+(r.prov?`\n— ${esc(PROV[r.prov]||r.prov)}`:'')}catch(x){o.textContent='No se pudo responder ('+x.message+').'}t.disabled=false;return}
+ if(t.dataset.recdel!=null){recImgs.splice(+t.dataset.recdel,1);aiboxUpd();return}
+ if(t.id==='chatnew'){delete S.chat;recImgs=[];save();aiboxUpd();return}
+ if(t.id==='aiask'){const q=(document.getElementById('aiq')?.value||'').trim().slice(0,1500);if(!q&&!recImgs.length){toast('Escribe tu pregunta o añade fotos.');return}if(!S.api.url){aiboxUpd(null,'Conecta tu proxy de IA en Ajustes (abajo).');return}if(aiBusy)return;aiBusy=true;
+  aiboxUpd((recImgs.length?`📷 ${recImgs.length} foto${recImgs.length>1?'s':''}`+(q?' · ':''):'')+q);
+  try{await chatSend(q);aiboxUpd()}catch(x){aiboxUpd(null,'No se pudo responder ('+x.message+'). Inténtalo otra vez.');const a=document.getElementById('aiq');if(a)a.value=q}
+  aiBusy=false;const c=document.querySelector('#aibox .chat');if(c)c.lastElementChild.scrollIntoView({block:'nearest',behavior:'smooth'});return}
  if(t.dataset.day){sel=t.dataset.day;sub='ses';go('hoy');return}
  if(t.id==='tfnew'){tfD=null;tfSheet();return}
  if(t.dataset.tfslot){tfSlot=t.dataset.tfslot;tfin.click();return}
