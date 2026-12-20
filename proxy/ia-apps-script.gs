@@ -218,8 +218,16 @@ const PROVIDERS = {
 
   groq: function (P, job) {
     const key = P.getProperty('GROQ_API_KEY'); if (!key) return null;
-    return compat('https://api.groq.com/openai/v1/chat/completions', key,
-      P.getProperty('GROQ_MODEL') || 'meta-llama/llama-4-scout-17b-16e-instruct', job);
+    const vis = !!(job.imgs && job.imgs.length), slot = vis ? 'GROQ_MODEL_AUTO_VIS' : 'GROQ_MODEL_AUTO';
+    const url = 'https://api.groq.com/openai/v1/chat/completions';
+    let model = P.getProperty('GROQ_MODEL') || P.getProperty(slot) || (vis ? 'meta-llama/llama-4-scout-17b-16e-instruct' : 'openai/gpt-oss-120b');
+    try { return compat(url, key, model, job); } catch (err) {
+      if (!/http_40[04]/.test(err.message)) throw err;
+      // el modelo ya no existe en Groq → elegimos uno vigente de su lista y lo recordamos
+      const alt = groqPick(key, vis, model); if (!alt) throw err;
+      P.setProperty(slot, alt);
+      return compat(url, key, alt, job);
+    }
   },
 
   github: function (P, job) {
@@ -260,6 +268,19 @@ const PROVIDERS = {
   }
 };
 
+function groqModels(key) {
+  const r = UrlFetchApp.fetch('https://api.groq.com/openai/v1/models', { headers: { Authorization: 'Bearer ' + key }, muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) return [];
+  return (JSON.parse(r.getContentText()).data || []).filter(function (m) { return m.active !== false; }).map(function (m) { return m.id; });
+}
+function groqPick(key, vis, avoid) {
+  const ids = groqModels(key).filter(function (id) { return id !== avoid && !/whisper|tts|guard|playai|orpheus|compound/i.test(id); });
+  const prefs = vis ? [/llama-4/i, /vision|vl\b|-vl|scout|maverick/i, /gemma-3|gemma3/i]
+                    : [/gpt-oss-120b/i, /llama-3\.3-70b/i, /llama-4/i, /qwen|kimi|gpt-oss/i, /./];
+  for (let i = 0; i < prefs.length; i++) { const f = ids.filter(function (id) { return prefs[i].test(id); }); if (f.length) return f[0]; }
+  return null;
+}
+
 /* IAs gratis con el mismo formato que OpenAI: piden "solo JSON" y les describimos los campos en el texto */
 const JSON_HINT = ' Responde SOLO con un objeto JSON válido (sin texto alrededor) con estas claves: ' +
   'name (texto), kcal, protein, carbs, fat (números, gramos), confidence ("baja"|"media"|"alta"), ' +
@@ -269,10 +290,20 @@ function compat(url, key, model, job) {
   if (job.imgs) job.imgs.forEach(function (im) { content.push({ type: 'image_url', image_url: { url: im.dataUrl } }); });
   const req = { model: model, messages: [{ role: 'user', content: job.imgs ? content : content[0].text }], temperature: 0.2, max_tokens: 1500 };
   if (job.mode === 'photo') req.response_format = { type: 'json_object' };
-  const j = call(url, { Authorization: 'Bearer ' + key }, req);
-  let text = j.choices && j.choices[0] && j.choices[0].message ? j.choices[0].message.content : '';
+  const raw = callRaw(url, { Authorization: 'Bearer ' + key, Accept: 'application/json' }, req);
+  let text;
+  try { const j = JSON.parse(raw); text = j.choices && j.choices[0] && j.choices[0].message ? j.choices[0].message.content : ''; }
+  catch (e) { text = raw; } // algunas APIs devuelven el texto plano
+  if (Array.isArray(text)) text = text.map(function (p) { return p.text || ''; }).join('');
   if (job.mode === 'photo') { const m = String(text || '').match(/\{[\s\S]*\}/); text = m ? m[0] : ''; }
   return finish(job, text);
+}
+
+function callRaw(url, headers, payload) {
+  const r = UrlFetchApp.fetch(url, { method: 'post', contentType: 'application/json', headers: headers, payload: JSON.stringify(payload), muteHttpExceptions: true });
+  const code = r.getResponseCode();
+  if (code !== 200) throw new Error('http_' + code);
+  return r.getContentText();
 }
 
 function call(url, headers, payload) {
@@ -297,6 +328,7 @@ function probarClaves() {
       Logger.log(k + ': ' + (r ? 'OK → ' + r.answer.slice(0, 40) : 'sin clave (se salta)'));
     } catch (err) {
       Logger.log(k + ': ERROR ' + err.message);
+      if (k === 'groq' && P.getProperty('GROQ_API_KEY')) Logger.log('groq modelos disponibles: ' + groqModels(P.getProperty('GROQ_API_KEY')).join(', '));
     }
   });
 }
