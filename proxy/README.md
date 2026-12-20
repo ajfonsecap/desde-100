@@ -25,7 +25,7 @@ Solo necesitas las claves de las que quieras usar; las que falten se saltan. Tus
 | `OPENAI_API_KEY` | Tu clave de OpenAI |
 | `ANTHROPIC_API_KEY` | Tu clave de Anthropic |
 | `AI_ORDER` | Opcional. Por defecto `gemini,openai,claude`. Cambia el orden si quieres. |
-| `GEMINI_MODEL` / `OPENAI_MODEL` / `CLAUDE_MODEL` | Opcional. Por defecto `gemini-flash-latest`, `gpt-4o-mini` y `claude-opus-5-5`. Si un proveedor retira un modelo, pon aquí el nuevo nombre. |
+| `GEMINI_MODEL` / `OPENAI_MODEL` / `CLAUDE_MODEL` | Opcional. Por defecto `gemini-flash-latest`, `gpt-4o-mini` y `claude-sonnet-5-5` (los tres elegidos por precio; solo analizan imágenes de comida). Si un proveedor retira un modelo, pon aquí el nuevo nombre. |
 
 4. En el editor elige **probarClaves → Ejecutar**, autoriza los permisos (es tu propio script) y mira el registro: cada IA debe decir `OK` o `sin clave (se salta)`.
 

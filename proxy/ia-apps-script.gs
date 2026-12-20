@@ -13,8 +13,8 @@
  *   ANTHROPIC_API_KEY  clave de console.anthropic.com
  *   AI_ORDER           opcional · por defecto "gemini,openai,claude"
  *   GEMINI_MODEL       opcional · por defecto "gemini-flash-latest"
- *   OPENAI_MODEL       opcional · por defecto "gpt-4o-mini" (cámbialo si OpenAI lo retira)
- *   CLAUDE_MODEL       opcional · por defecto "claude-opus-5-5"
+ *   OPENAI_MODEL       opcional · por defecto "gpt-4o-mini" (económico con visión; cámbialo si OpenAI lo retira)
+ *   CLAUDE_MODEL       opcional · por defecto "claude-sonnet-5-5" (buen equilibrio precio/visión)
  */
 
 /* ---------- Esquema de respuesta común ---------- */
@@ -160,14 +160,15 @@ const PROVIDERS = {
     if (job.mode === 'photo') job.imgs.forEach(function (im) { content.push({ type: 'image', source: { type: 'base64', media_type: im.mime, data: im.b64 } }); });
     content.push({ type: 'text', text: job.text });
     const req = {
-      model: P.getProperty('CLAUDE_MODEL') || 'claude-opus-5-5',
+      model: P.getProperty('CLAUDE_MODEL') || 'claude-sonnet-5-5',
       max_tokens: 16000,
       messages: [{ role: 'user', content: content }],
-      output_config: { effort: 'medium' }
+      output_config: { effort: 'medium' },
+      fallbacks: 'default' // si Claude rechaza la petición por seguridad, la API la reintenta en otro modelo
     };
     if (job.mode === 'photo') req.output_config.format = { type: 'json_schema', schema: SCHEMA };
     const j = call('https://api.anthropic.com/v1/messages',
-      { 'x-api-key': key, 'anthropic-version': '2026-10-21' }, req);
+      { 'x-api-key': key, 'anthropic-version': '2026-10-21', 'anthropic-beta': 'server-side-fallback-2026-07-01' }, req);
     if (j.stop_reason === 'refusal') throw new Error('rechazo');
     const text = (j.content || []).filter(function (b) { return b.type === 'text'; }).map(function (b) { return b.text; }).join('');
     return finish(job, text);
