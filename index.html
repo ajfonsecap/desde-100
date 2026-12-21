@@ -1409,11 +1409,11 @@ document.addEventListener('click',async e=>{
    if(t.id==='m_adjust'){const fx=(document.getElementById('m_fix')?.value||'').trim().slice(0,200);if(!fx){toast('Escribe qué quieres cambiar.');return}draft._fix=[...(draft._fix||[]),fx]}else draft._fix=[];
    if(!draft._data&&!(draft.desc||'').trim()&&!draft.name){toast('Añade una foto o describe lo que comiste.');document.getElementById('m_desc')?.focus();return}
    const prev=t.id==='m_adjust'&&draft._ai?{name:draft.name,kcal:draft.kcal,protein:draft.p,carbs:draft.c,fat:draft.f,items:draft._ai.items}:null;
-   draft._busy=1;draft._err='';mealSheet();
+   draft._busy=1;draft._err='';mealSheet();const t0=Date.now(),iv=setInterval(()=>{const b=document.getElementById('m_auto');if(b&&draft&&draft._busy)b.textContent='✨ Calculando… '+Math.round((Date.now()-t0)/1000)+' s'},1000);
    try{const r=await estimateFromPhoto(draft._data,{tags:draft.tags,name:draft.src==='auto'?'':draft.name,plate:draft.plate||'',extra:draft._extra||[],answer:(draft._fix||[]).join('. '),desc:draft.desc||'',prev});
     Object.assign(draft,{name:draft.name&&draft.src!=='auto'?draft.name:r.name,kcal:r.kcal,p:r.p,c:r.c,f:r.f,src:'auto',_ai:r});if(!draft.por)draft.por='todo'}
    catch(x){draft._err='No se pudo calcular ('+x.message+'). Inténtalo otra vez o usa una plantilla en «Más detalles».'}
-   draft._busy=0;mealSheet();document.querySelector('#mi .msum')?.scrollIntoView({block:'start',behavior:'smooth'});return}
+   clearInterval(iv);draft._busy=0;mealSheet();document.querySelector('#mi .msum')?.scrollIntoView({block:'start',behavior:'smooth'});return}
   if(t.dataset.plate!==undefined){readDraft();draft.plate=t.dataset.plate;t.parentElement.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===t));return}
   if(t.id==='m_more'){readDraft();photoFor='extra';photo.click();return}
   if(t.dataset.xdel){readDraft();draft._extra.splice(+t.dataset.xdel,1);mealSheet();return}
