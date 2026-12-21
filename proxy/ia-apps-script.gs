@@ -61,6 +61,7 @@ function geminiSchema(s) { // Gemini usa tipos en mayúscula y no admite additio
 }
 
 /* ---------- Entrada ---------- */
+let START = Date.now(); // para no pasarnos de tiempo dentro de una misma IA
 function doPost(e) {
   try {
     const P = PropertiesService.getScriptProperties();
@@ -76,7 +77,7 @@ function doPost(e) {
     const vis = !!(job.imgs && job.imgs.length);
     const order = (vis ? (P.getProperty('AI_ORDER') || 'gemini,groq,github,openai,claude')
                        : (P.getProperty('AI_ORDER_TEXT') || 'groq,gemini,github,openai,claude')).split(',').map(function (x) { return x.trim(); });
-    const fails = [], T0 = Date.now();
+    const fails = [], T0 = Date.now(); START = T0;
     for (let i = 0; i < order.length; i++) {
       const fn = PROVIDERS[order[i]];
       if (!fn) continue;
@@ -244,7 +245,7 @@ const PROVIDERS = {
         const alts = (P.getProperty('GEMINI_ALT') || 'gemini-flash-lite-latest,gemini-2.5-flash,gemini-2.5-flash-lite,gemini-2.0-flash').split(',').map(function (x) { return x.trim(); }).filter(function (m) { return m && m !== model; });
         let last = err;
         delete req.generationConfig.thinkingConfig;
-        for (let k = 0; k < alts.length && !j; k++) {
+        for (let k = 0; k < alts.length && !j && Date.now() - START < 30000; k++) {
           try { j = call(urlOf(alts[k]), { 'x-goog-api-key': key }, req); } catch (e2) { last = e2; }
         }
         if (!j) throw last;

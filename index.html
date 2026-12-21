@@ -736,7 +736,7 @@ let recImgs=[],aiBusy=false;const CHAT_TTL=45*60e3;
 function chatMsgs(){if(S.chat&&Date.now()-S.chat.at<CHAT_TTL&&dk(new Date(S.chat.at))===dk()&&!S.meals.some(m=>m.ts>S.chat.at+60e3))return S.chat.m;if(S.chat){delete S.chat;save()}return[]}
 async function aiPost(o){
  const url=(S.api.url||'').trim();if(!url)throw new Error('NO_API');
- const r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...o,token:S.api.token||''})});
+ const r=await aiFetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...o,token:S.api.token||''})});
  if(!r.ok)throw new Error('HTTP '+r.status);const j=await r.json();if(j.error)throw new Error(j.error+(Array.isArray(j.detail)?' → '+j.detail.join(' · '):''));return String(j.answer||'');
 }
 async function chatSend(q){
@@ -757,7 +757,7 @@ function aiboxHTML(pending,err){
 }
 async function pickAI(){
  const url=(S.api.url||'').trim();if(!url)throw new Error('NO_API');
- const r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({mode:'pick',history:chatMsgs().slice(-8).map(m=>({r:m.r,t:m.t.slice(0,1200)})),token:S.api.token||''})});
+ const r=await aiFetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({mode:'pick',history:chatMsgs().slice(-8).map(m=>({r:m.r,t:m.t.slice(0,1200)})),token:S.api.token||''})});
  if(!r.ok)throw new Error('HTTP '+r.status);const j=await r.json();if(j.error)throw new Error(j.error+(Array.isArray(j.detail)?' → '+j.detail.join(' · '):''));
  const n=v=>Math.max(0,Math.round(+v||0));
  return {name:String(j.name||'Plato'),kcal:n(j.kcal),p:n(j.protein??j.p),c:n(j.carbs??j.c),f:n(j.fat??j.f),conf:j.confidence??null,items:Array.isArray(j.items)?j.items:[],tip:j.tip||'',ask:'',prov:''};
@@ -795,11 +795,14 @@ async function scaleSync(force){
 }
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(dk()!==today){location.reload();return}scaleSync()}});
 const PLATES=[['peq','Pequeño ~20 cm'],['normal','Normal ~26 cm'],['grande','Grande ~30 cm'],['bol','Bol / tazón'],['taper','Táper'],['','No sé (que lo deduzca)']];
+// Tope de 75 s: si la IA no contesta, avisamos en vez de quedarnos esperando
+async function aiFetch(url,o){const c=new AbortController(),t=setTimeout(()=>c.abort(),75000);
+ try{return await fetch(url,{...o,signal:c.signal})}catch(e){throw new Error(c.signal.aborted?'La IA tardó demasiado. Intenta de nuevo en un momento.':(e&&e.message)||'sin conexión')}finally{clearTimeout(t)}}
 async function estimateFromPhoto(dataUrl,ctx={}){
  const url=(S.api.url||'').trim();
  if(!url)throw new Error('NO_API');
  /* text/plain evita la petición previa CORS (necesario para Google Apps Script) */
- const r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...(dataUrl?{}:{mode:'describe'}),desc:ctx.desc||'',prev:ctx.prev||null,images:[dataUrl,...(ctx.extra||[])].filter(Boolean),locale:'es',token:S.api.token||'',tags:ctx.tags,note:ctx.note,name:ctx.name,plate:ctx.plate,answer:ctx.answer})});
+ const r=await aiFetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...(dataUrl?{}:{mode:'describe'}),desc:ctx.desc||'',prev:ctx.prev||null,images:[dataUrl,...(ctx.extra||[])].filter(Boolean),locale:'es',token:S.api.token||'',tags:ctx.tags,note:ctx.note,name:ctx.name,plate:ctx.plate,answer:ctx.answer})});
  if(!r.ok)throw new Error('HTTP '+r.status);
  const j=await r.json();if(j.error)throw new Error(j.error+(Array.isArray(j.detail)?' → '+j.detail.join(' · '):''));
  const n=v=>Math.max(0,Math.round(+v||0));
