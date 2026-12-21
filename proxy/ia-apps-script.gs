@@ -194,7 +194,7 @@ function buildJob(body) {
     };
   }
 
-  const raw = (Array.isArray(body.images) && body.images.length ? body.images : [body.image]).slice(0, 3);
+  const raw = (Array.isArray(body.images) && body.images.length ? body.images : [body.image]).slice(0, 5);
   const imgs = [];
   let total = 0;
   raw.forEach(function (u) {
@@ -205,7 +205,7 @@ function buildJob(body) {
   if (total > 6000000) return { error: 'imagen_muy_grande' };
   return {
     mode: 'photo', imgs: imgs,
-    text: 'Eres nutricionista. Analiza ' + (imgs.length > 1 ? 'las ' + imgs.length + ' fotos (son distintas vistas del MISMO plato; combínalas para estimar volumen y altura)' : 'la foto') +
+    text: 'Eres nutricionista. Analiza ' + (imgs.length > 1 ? 'las ' + imgs.length + ' fotos (son de UNA misma comida: pueden ser vistas distintas del mismo plato o sus partes, como bebida, postre o acompañantes; combínalas y NO cuentes dos veces lo que aparece en varias)' : 'la foto') +
       ' y estima la ración COMPLETA que se ve en el plato. ' +
       'El usuario no tiene balanza y no se sirve él mismo, así que estima los gramos de cada alimento ' +
       'con referencias de tamaño (plato llano ≈ 26 cm, cubiertos, vaso, mano). Incluye aceite de cocción, ' +

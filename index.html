@@ -127,6 +127,7 @@ li{margin:4px 0}
 .sec{margin-top:16px}
 .sec h3{margin-bottom:6px}
 #nb[hidden]{display:none!important}
+.cmp{display:block!important;border:1px solid var(--ln);border-radius:16px;background:var(--inp);padding:10px}.cmp textarea{display:block;width:100%;min-height:64px;border:0;background:none;resize:none;font:inherit;font-size:15px;color:var(--ink);outline:none;padding:2px}.cmpth{width:100%;display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px;padding-top:8px;border-top:1px solid var(--ln)}.cmpth span{position:relative}.cmpth img{width:60px;height:60px;object-fit:cover;border-radius:12px;display:block}.cmpth span button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;border:0;background:var(--ink);color:var(--bg);font-size:11px;padding:0}.cmpth .xadd{width:60px;height:60px}.cmpn{font-size:12px;flex:1;min-width:90px}
 .msum{margin-top:12px;padding:12px;border-radius:16px;background:var(--sf);border:1px solid var(--ln)}.msum .mk{margin:10px 0 4px}.msum .mk b{font-family:var(--hf);font-size:30px;font-weight:800}.msum .mk span{display:block;color:var(--mu);font-size:13.5px;margin-top:2px}
 .chat{display:flex;flex-direction:column;gap:8px;margin:0 0 10px;max-height:60vh;overflow-y:auto}.cb{padding:9px 12px;border-radius:16px;font-size:14px;line-height:1.45;white-space:pre-wrap;max-width:88%}.cb.u{align-self:flex-end;background:var(--ac);color:#fff;border-bottom-right-radius:5px}.cb.a{align-self:flex-start;background:var(--sf);border:1px solid var(--ln);border-bottom-left-radius:5px}.cb.typing{color:var(--mu);font-style:italic}.chat .pick{align-self:flex-start;margin-top:-2px}.chat small{align-self:flex-start}.cb.err{align-self:center;font-size:12.5px;color:#c0392b}
 .coach .ct,.coach .ct.warn{display:block;color:inherit;font-weight:400;border-top:0;border-right:0;border-bottom:0;padding:10px 12px;border-radius:12px;margin-bottom:8px;background:var(--sf);border-left:4px solid #7fdcb5}.coach .ct.warn{border-left:4px solid #ff9f43;background:var(--sf)}.coach .ct.info{border-left-color:var(--ac)}.coach .ct b{font-size:14.5px}.coach .ct p{margin:4px 0 0;font-size:13.5px;color:var(--mu)}
@@ -841,6 +842,7 @@ async function newMeal(file){
  mealSheet();
 }
 async function editMeal(id){const m=S.meals.find(x=>x.id===id);if(!m)return;draft={...m,tags:[...(m.tags||[])],_data:m.img?await imgGet(id):null};mealSheet()}
+const MAXPH=5,phList=m=>[m._data,...(m._extra||[])].filter(Boolean);
 function mealSheet(){
  const m=draft,k=pm(m.por),ai=m._ai,has=!!(ai||m.kcal);
  const t=new Date(m.ts),tv=String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0');
@@ -848,12 +850,11 @@ function mealSheet(){
  const nameF=`<label class="fld">Nombre del plato<input id="m_name" value="${esc(m.name)}" placeholder="Ej. arroz con pollo"></label>`;
  document.getElementById('mi').innerHTML=`<div class="hd"><div><h2 id="mt">${m._new?'Registrar comida':'Editar comida'}</h2><div class="mut">Foto, descripción o ambas. Las calorías son una <b>estimación aproximada</b>.</div></div><button class="x" data-close aria-label="Cerrar">✕</button></div>
  <div class="sec" style="margin-top:10px">
- ${m._data?`<img class="prev" src="${m._data}" alt="Foto de la comida"><div class="xviews" style="margin-top:8px">${(m._extra||[]).map((x,i)=>`<span><img src="${x}" alt="Vista ${i+2}"><button data-xdel="${i}" aria-label="Quitar vista ${i+2}">✕</button></span>`).join('')}${(m._extra||[]).length<2?`<button class="xadd" id="m_more">${IC.cam}<small>+ vista</small></button>`:''}<button class="btn sm" id="m_rmph" style="margin-left:auto;align-self:center">Quitar foto</button></div>
- <p class="mut" style="margin:8px 0 4px;font-size:12.5px">Tamaño del plato (opcional)</p><div class="chips" style="margin-top:0">${PLATES.map(([k,n])=>`<button class="sm ${(m.plate||'')===k?'on':''}" data-plate="${k}">${n}</button>`).join('')}</div>`
- :`<button class="btn w" id="mph">${IC.cam} Añadir foto (opcional)</button>`}
- <label class="fld" style="margin-top:10px">${m._data?'Descripción (opcional)':'Describe lo que comiste'}<textarea id="m_desc" rows="2" placeholder="${m._data?'Ej. es arroz con pollo, frito en poco aceite, con jugo de naranja':'Ej. 2 huevos revueltos, 1 arepa mediana con mantequilla y café con leche'}">${esc(m.desc||'')}</textarea></label>
- <button class="btn p w" id="m_auto" style="margin-top:10px" ${busy?'disabled':''}>✨ ${busy?'Calculando…':ai?'Volver a calcular desde cero':'Calcular calorías'}</button>
- <p class="mut" id="m_autom" style="margin:6px 0 0">${S.api.url?(m._err?esc(m._err):ai?'':'Con foto, descripción o ambas: la IA reconoce cada alimento y estima gramos, kcal y macros.'):'Conecta tu proxy de IA en Comidas → Ajustes. Mientras tanto, usa una plantilla en «Más detalles».'}</p></div>
+ <div class="cmp"><textarea id="m_desc" rows="3" placeholder="Describe lo que comiste, añade fotos o ambas. Ej. 2 huevos revueltos, 1 arepa con mantequilla y café con leche">${esc(m.desc||'')}</textarea>
+  <div class="cmpth">${phList(m).map((u,i)=>`<span><img src="${u}" alt="Foto ${i+1}"><button data-phdel="${i}" aria-label="Quitar foto ${i+1}">✕</button></span>`).join('')}${phList(m).length<MAXPH?`<button class="xadd" id="mph" aria-label="Añadir foto">${IC.cam}<small>${phList(m).length?'+ foto':'Foto'}</small></button>`:''}<small class="mut cmpn">${phList(m).length?phList(m).length+'/'+MAXPH+' fotos':'Fotos opcionales: plato, bebida, de lado…'}</small></div></div>
+ ${m._data?`<p class="mut" style="margin:8px 0 4px;font-size:12.5px">Tamaño del plato (opcional)</p><div class="chips" style="margin-top:0">${PLATES.map(([k,n])=>`<button class="sm ${(m.plate||'')===k?'on':''}" data-plate="${k}">${n}</button>`).join('')}</div>`:''}
+ <button class="btn p w" id="m_auto" style="margin-top:10px" ${busy||!(m._data||(m.desc||'').trim())?'disabled':''}>✨ ${busy?'Calculando…':ai?'Volver a calcular desde cero':'Calcular calorías'}</button>
+ <p class="mut" id="m_autom" style="margin:6px 0 0">${S.api.url?(m._err?esc(m._err):ai?'':'Con 1 foto o 1 descripción ya puede calcular. La IA reconoce cada alimento y estima gramos, kcal y macros.'):'Conecta tu proxy de IA en Comidas → Ajustes. Mientras tanto, usa una plantilla en «Más detalles».'}</p></div>
  ${has?`<div class="msum">
   ${nameF}
   <div class="mk"><b>${Math.round(m.kcal)}</b> kcal <span>P ${Math.round(m.p)} g · C ${Math.round(m.c)} g · G ${Math.round(m.f)} g</span></div>
@@ -1324,7 +1325,9 @@ const photo=document.getElementById('photo'),recin=document.getElementById('reci
 const tfin=document.getElementById('tfin');
 tfin.addEventListener('change',async()=>{const f=tfin.files[0];tfin.value='';if(!f||!tfD||!tfSlot)return;try{tfD.d=document.getElementById('tfdate')?.value||tfD.d;tfD.imgs[tfSlot]=await shrink(f,1100,.82);tfSheet()}catch(e){toast('No se pudo leer la foto.')}});
 recin.addEventListener('change',async()=>{const fs=[...recin.files].slice(0,3-recImgs.length);recin.value='';for(const f of fs){try{recImgs.push(await shrink(f,900,.75))}catch(e){toast('No se pudo leer la foto.')}}aiboxUpd()});
-photo.addEventListener('change',async()=>{const f=photo.files[0];photo.value='';if(!f)return;if(photoFor==='extra'&&draft){try{draft._extra=draft._extra||[];if(draft._extra.length<2)draft._extra.push(await shrink(f));mealSheet()}catch(e){toast('No se pudo leer la foto.')}}else if(photoFor==='draft'&&draft){try{draft._data=await shrink(f);draft.img=true;readDraft();mealSheet()}catch(e){toast('No se pudo leer la foto.')}}else newMeal(f)});
+photo.addEventListener('change',async()=>{const fs=[...photo.files];photo.value='';if(!fs.length)return;
+ if((photoFor==='draft'||photoFor==='extra')&&draft){for(const f of fs){if(phList(draft).length>=MAXPH){toast('Máximo '+MAXPH+' fotos.');break}try{const u=await shrink(f);if(!draft._data){draft._data=u;draft.img=true}else(draft._extra=draft._extra||[]).push(u)}catch(e){toast('No se pudo leer la foto.')}}mealSheet()}
+ else newMeal(fs[0])});
 document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)go(b.dataset.v)});
 document.addEventListener('click',async e=>{
  const t=e.target.closest('button,[data-cl]');if(!t)return;
@@ -1392,13 +1395,14 @@ document.addEventListener('click',async e=>{
  if(t.dataset.md){const n=shiftDay(mday,+t.dataset.md);if(n<=today){mday=n;renderCom()}return}
  if(t.id==='addph'){photoFor=null;photo.click();return}
  if(t.id==='addnp'){newMeal(null);return}
- if(t.id==='mph'){photoFor='draft';photo.click();return}
+ if(t.id==='mph'){readDraft();photoFor='draft';photo.setAttribute('multiple','');photo.click();return}
  if(t.dataset.meal){editMeal(t.dataset.meal);return}
  if(draft){
   if(t.dataset.tag){readDraft();const x=t.dataset.tag;draft.tags=draft.tags.includes(x)?draft.tags.filter(y=>y!==x):[...draft.tags,x];t.classList.toggle('on');return}
   if(t.id==='m_addtag'){const v=document.getElementById('m_newtag').value.trim().slice(0,30);if(v&&!draft.tags.includes(v)){readDraft();draft.tags.push(v);mealSheet()}return}
   if(t.dataset.pre){const p=PRESETS[+t.dataset.pre];readDraft();if(!draft.name)draft.name=p[0];draft.kcal=p[1];draft.p=p[2];draft.c=p[3];draft.f=p[4];draft.src='plantilla';['kcal','p','c','f'].forEach(k=>document.getElementById('m_'+k).value=draft[k]);document.getElementById('m_name').value=draft.name;updSum();return}
   if(t.dataset.por){draft.por=t.dataset.por;t.parentElement.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===t));updSum();return}
+  if(t.dataset.phdel!=null){readDraft();const L=phList(draft);L.splice(+t.dataset.phdel,1);draft._data=L[0]||null;draft.img=!!L[0];draft._extra=L.slice(1);if(!L.length)draft.plate='';mealSheet();return}
   if(t.id==='m_rmph'){readDraft();draft._data=null;draft.img=false;draft._extra=[];draft.plate='';mealSheet();return}
   if(t.id==='m_auto'||t.id==='m_adjust'){readDraft();
    if(!S.api.url){draft._err='Conecta tu proxy de IA en Comidas → Ajustes. Mientras tanto, usa una plantilla en «Más detalles».';mealSheet();return}
@@ -1432,6 +1436,7 @@ document.addEventListener('input',e=>{
  if(t.dataset.eq){const v=num(t.value);if(!isNaN(v)&&v>=0){S.eq[t.dataset.eq]=v;save();refreshKg()}}
  if(t.dataset.pl){const v=num(t.value);if(!isNaN(v)&&v>=0){S.eq.plates[+t.dataset.pl][+t.dataset.pf]=v;save();refreshKg()}}
  if(t.id==='gbmr'){const v=parseInt(t.value);if(v>800&&v<5000){setBmr(v);S.goal.bmrManual=1;save()}else if(!t.value.trim()){['bmr','bmrManual','bmrRef','bmrD'].forEach(k=>delete S.goal[k]);save()}}
+ if(t.id==='m_desc'){const b=document.getElementById('m_auto');if(b&&draft&&!draft._busy)b.disabled=!(t.value.trim()||draft._data)}
  if(t.id==='stepsin'){const v=parseInt(String(t.value).replace(/\D/g,''));if(v>=0&&v<100000){S.steps[today]=v;save()}else if(!t.value.trim()){delete S.steps[today];save()}}
  if(/^g_/.test(t.id)){const v=parseInt(t.value);if(v>0){S.goal[t.id.slice(2)]=v;save()}}
  if(t.id==='apiurl'){S.api.url=t.value.trim();save()}
