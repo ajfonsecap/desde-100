@@ -16,6 +16,7 @@
  *   AI_ORDER           opcional · orden con fotos. Por defecto "gemini,groq,github,openai,claude"
  *   AI_ORDER_TEXT      opcional · orden sin fotos (preguntas, descripciones). Por defecto "groq,gemini,github,openai,claude" (Groq es el más rápido)
  *   GEMINI_THINKING    opcional · sin valor = razonamiento normal de Gemini; "low" = más rápido; "high" = más preciso y más lento
+ *   GEMINI_ALT         opcional · modelos de Gemini de reserva si el principal está saturado (por defecto gemini-flash-lite-latest, 2.5-flash, 2.5-flash-lite, 2.0-flash)
  *   GEMINI_MODEL       opcional · por defecto "gemini-flash-latest"
  *   GROQ_MODEL         opcional · por defecto "meta-llama/llama-4-scout-17b-16e-instruct" (con visión)
  *   GITHUB_MODEL       opcional · por defecto "openai/gpt-4o-mini"
@@ -232,12 +233,22 @@ const PROVIDERS = {
     const think = P.getProperty('GEMINI_THINKING') || 'off';
     if (think !== 'off') req.generationConfig.thinkingConfig = { thinkingLevel: think };
     const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent';
+    const urlOf = function (m) { return 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(m) + ':generateContent'; };
     let j;
     try { j = call(url, { 'x-goog-api-key': key }, req); }
-    catch (err) { // el modelo no admite ese ajuste → lo quitamos y lo recordamos
-      if (!req.generationConfig.thinkingConfig || !/^http_400/.test(err.message)) throw err;
-      delete req.generationConfig.thinkingConfig; P.setProperty('GEMINI_THINKING', 'off');
-      j = call(url, { 'x-goog-api-key': key }, req);
+    catch (err) {
+      if (req.generationConfig.thinkingConfig && /^http_400/.test(err.message)) { // el modelo no admite ese ajuste → lo quitamos y lo recordamos
+        delete req.generationConfig.thinkingConfig; P.setProperty('GEMINI_THINKING', 'off');
+        j = call(url, { 'x-goog-api-key': key }, req);
+      } else if (/^http_(429|500|503|504)/.test(err.message)) { // "alta demanda": probamos otros modelos de Gemini
+        const alts = (P.getProperty('GEMINI_ALT') || 'gemini-flash-lite-latest,gemini-2.5-flash,gemini-2.5-flash-lite,gemini-2.0-flash').split(',').map(function (x) { return x.trim(); }).filter(function (m) { return m && m !== model; });
+        let last = err;
+        delete req.generationConfig.thinkingConfig;
+        for (let k = 0; k < alts.length && !j; k++) {
+          try { j = call(urlOf(alts[k]), { 'x-goog-api-key': key }, req); } catch (e2) { last = e2; }
+        }
+        if (!j) throw last;
+      } else throw err;
     }
     const c = (j.candidates || [])[0];
     const text = c && c.content ? c.content.parts.map(function (p) { return p.text || ''; }).join('') : '';
@@ -252,7 +263,8 @@ const PROVIDERS = {
     try { return compat(url, key, model, job); } catch (err) {
       if (!/^http_404|model_(not_found|decommissioned)|does not exist|decommissioned/i.test(err.message)) throw err;
       // el modelo ya no existe en Groq → elegimos uno vigente de su lista y lo recordamos
-      const alt = groqPick(key, vis, model); if (!alt) throw err;
+      const alt = groqPick(key, vis, model);
+      if (!alt) throw new Error(vis ? 'Groq hoy no tiene un modelo gratis que lea fotos' : err.message);
       P.setProperty(slot, alt);
       return compat(url, key, alt, job);
     }
@@ -261,8 +273,13 @@ const PROVIDERS = {
   github: function (P, job) {
     const key = P.getProperty('GITHUB_TOKEN'); if (!key) return null;
     // gratis: máx. 8.000 tokens por petición → fotos en baja resolución y como mucho 2
-    return compat('https://models.github.ai/inference/chat/completions', key,
-      P.getProperty('GITHUB_MODEL') || 'openai/gpt-4o-mini', job, { maxImgs: 2, detail: 'low' });
+    const url = 'https://models.github.ai/inference/chat/completions', opt = { maxImgs: 2, detail: 'low' };
+    const main = P.getProperty('GITHUB_MODEL') || 'openai/gpt-4o-mini';
+    try { return compat(url, key, main, job, opt); } catch (err) {
+      if (!/sin_respuesta|^http_(404|400|5\d\d)|unknown_model|not found/i.test(err.message)) throw err;
+      const alt = main === 'openai/gpt-4.1-mini' ? 'openai/gpt-4o' : 'openai/gpt-4.1-mini';
+      return compat(url, key, alt, job, opt);
+    }
   },
 
   openai: function (P, job) {
@@ -304,7 +321,7 @@ function groqModels(key) {
 }
 function groqPick(key, vis, avoid) {
   const ids = groqModels(key).filter(function (id) { return id !== avoid && !/whisper|tts|guard|playai|orpheus|compound/i.test(id); });
-  const prefs = vis ? [/llama-4/i, /vision|vl\b|-vl|scout|maverick/i, /gemma-3|gemma3/i]
+  const prefs = vis ? [/llama-4/i, /vision|vl\b|-vl|scout|maverick/i, /gemma-3|gemma3/i, /qwen.*(vl|omni)|kimi.*vl|pixtral|llava/i]
                     : [/gpt-oss-120b/i, /llama-3\.3-70b/i, /llama-4/i, /qwen|kimi|gpt-oss/i, /./];
   for (let i = 0; i < prefs.length; i++) { const f = ids.filter(function (id) { return prefs[i].test(id); }); if (f.length) return f[0]; }
   return null;
@@ -322,11 +339,15 @@ function compat(url, key, model, job, opt) {
   const req = { model: model, messages: [{ role: 'user', content: hasImg ? content : content[0].text }], temperature: 0.2, max_tokens: job.mode === 'photo' ? 900 : 1200 };
   if (job.mode === 'photo') req.response_format = { type: 'json_object' };
   const raw = callRaw(url, { Authorization: 'Bearer ' + key, Accept: 'application/json' }, req);
-  let text;
-  try { const j = JSON.parse(raw); text = j.choices && j.choices[0] && j.choices[0].message ? j.choices[0].message.content : ''; }
-  catch (e) { text = raw; } // algunas APIs devuelven el texto plano
+  let text, why = '';
+  try {
+    const j = JSON.parse(raw), ch = j.choices && j.choices[0];
+    text = ch && ch.message ? ch.message.content : '';
+    why = ch ? (ch.finish_reason || '') : String((j.error && j.error.message) || '').slice(0, 60);
+  } catch (e) { text = raw; } // algunas APIs devuelven el texto plano
   if (Array.isArray(text)) text = text.map(function (p) { return p.text || ''; }).join('');
   if (job.mode === 'photo') { const m = String(text || '').match(/\{[\s\S]*\}/); text = m ? m[0] : ''; }
+  if (!text) throw new Error('sin_respuesta' + (why ? ' (' + why + ')' : ''));
   return finish(job, text);
 }
 
