@@ -797,7 +797,7 @@ async function estimateFromPhoto(dataUrl,ctx={}){
  const url=(S.api.url||'').trim();
  if(!url)throw new Error('NO_API');
  /* text/plain evita la petición previa CORS (necesario para Google Apps Script) */
- const r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({images:[dataUrl,...(ctx.extra||[])].filter(Boolean),locale:'es',token:S.api.token||'',tags:ctx.tags,note:ctx.note,name:ctx.name,plate:ctx.plate,answer:ctx.answer})});
+ const r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...(dataUrl?{}:{mode:'describe',desc:ctx.desc||ctx.name||''}),images:[dataUrl,...(ctx.extra||[])].filter(Boolean),locale:'es',token:S.api.token||'',tags:ctx.tags,note:ctx.note,name:ctx.name,plate:ctx.plate,answer:ctx.answer})});
  if(!r.ok)throw new Error('HTTP '+r.status);
  const j=await r.json();if(j.error)throw new Error(j.error);
  const n=v=>Math.max(0,Math.round(+v||0));
@@ -849,11 +849,12 @@ function mealSheet(){
  <div class="grid2"><label class="fld">Hora<input type="time" id="m_time" value="${tv}"></label><label class="fld">Nombre del plato<input id="m_name" value="${esc(m.name)}" placeholder="Ej. arroz con pollo"></label></div>
  <div class="sec" style="margin-top:12px"><b style="font-size:14px">Etiquetas</b><div class="chips">${[...TAGS,...extra].map(x=>`<button class="sm ${m.tags.includes(x)?'on':''}" data-tag="${esc(x)}">${esc(x)}</button>`).join('')}</div>
  <div class="grid2" style="grid-template-columns:minmax(0,1fr) auto"><label class="fld"><input id="m_newtag" placeholder="Otra etiqueta (ej. Cumpleaños)" aria-label="Otra etiqueta"></label><button class="btn" id="m_addtag">Añadir</button></div></div>
- <div class="sec"><b style="font-size:14px">1 · Analizar la foto con IA</b>
+ <div class="sec"><b style="font-size:14px">${m._data?'1 · Analizar la foto con IA':'1 · Describe lo que comiste y la IA calcula'}</b>
+ ${m._data?'':`<label class="fld" style="margin-top:6px"><textarea id="m_desc" rows="3" placeholder="Ej. 2 huevos revueltos con tomate, 1 arepa mediana con mantequilla y un café con leche">${esc(m.desc||'')}</textarea></label><p class="mut" style="margin:4px 0 0;font-size:12.5px">Cuanto más detalle (cantidades, cómo se cocinó, salsas, bebida), mejor. Si falta algo importante, la IA te pregunta.</p>`}
  ${m._data?`<p class="mut" style="margin:6px 0 4px">¿Tamaño del plato? (opcional)</p><div class="chips" style="margin-top:0">${PLATES.map(([k,n])=>`<button class="sm ${(m.plate||'')===k?'on':''}" data-plate="${k}">${n}</button>`).join('')}</div>
  <p class="mut" style="margin:8px 0 4px">Más vistas del mismo plato (opcional, hasta 2): de lado o de cerca ayudan a calcular la altura.</p>
  <div class="xviews">${(m._extra||[]).map((x,i)=>`<span><img src="${x}" alt="Vista ${i+2}"><button data-xdel="${i}" aria-label="Quitar vista ${i+2}">✕</button></span>`).join('')}${(m._extra||[]).length<2?`<button class="xadd" id="m_more">${IC.cam}<small>+ vista</small></button>`:''}</div>`:''}
- <button class="btn p w" id="m_auto" style="margin-top:10px" ${m._data?'':'disabled'}>✨ Analizar ${(m._extra||[]).length?(m._extra.length+1)+' fotos':'foto'} con IA</button><p class="mut" id="m_autom">${S.api.url?(m._ai?`Estimación de la ración completa${m._ai.conf?' · confianza '+(typeof m._ai.conf==='number'?Math.round(m._ai.conf*100)+'%':m._ai.conf):''}. Ahora marca cuánto comiste.`:'La IA reconoce cada alimento y estima los gramos. Orden: Gemini → ChatGPT → Claude.'):'Conecta tu proxy de IA en Comidas → Ajustes. Mientras tanto, usa las plantillas de abajo.'}</p>
+ <button class="btn p w" id="m_auto" style="margin-top:10px">✨ ${m._data?'Analizar '+((m._extra||[]).length?(m._extra.length+1)+' fotos':'foto')+' con IA':'Calcular con IA'}</button><p class="mut" id="m_autom">${S.api.url?(m._ai?`Estimación de la ración completa${m._ai.conf?' · confianza '+(typeof m._ai.conf==='number'?Math.round(m._ai.conf*100)+'%':m._ai.conf):''}. Ahora marca cuánto comiste.`:(m._data?'La IA reconoce cada alimento y estima los gramos.':'La IA convierte tu descripción en gramos, kcal y macros.')):'Conecta tu proxy de IA en Comidas → Ajustes. Mientras tanto, usa las plantillas de abajo.'}</p>
  ${m._ai&&m._ai.items.length?`<div class="rows" style="margin:6px 0">${m._ai.items.map(x=>`<div><span>${esc(x.food)}</span><b>~${Math.round(x.grams)} g · ${Math.round(x.kcal)} kcal</b></div>`).join('')}</div>${m._ai.tip?`<p class="mut">💡 ${esc(m._ai.tip)}</p>`:''}`:''}
  ${m._ai&&m._ai.ask?`<div class="hint" style="margin-top:8px"><b>La IA pregunta:</b> ${esc(m._ai.ask)}<div class="grid2" style="grid-template-columns:minmax(0,1fr) auto;margin-top:8px"><label class="fld"><input id="m_ans" placeholder="Tu respuesta" aria-label="Respuesta a la IA"></label><button class="btn p" id="m_reask">Recalcular</button></div></div>`:''}
  <b style="font-size:14px">O elige el plato más parecido</b><div class="presets">${PRESETS.map((p,i)=>`<button data-pre="${i}">${esc(p[0])}<small>${p[1]} kcal · P${p[2]} C${p[3]} G${p[4]}</small></button>`).join('')}</div></div>
@@ -864,13 +865,13 @@ function mealSheet(){
  <div class="acts" style="margin-top:14px"><button class="btn p" id="m_save" style="flex:1">Guardar</button>${m._new?'':'<button class="btn" id="m_del" style="color:var(--bad)">Borrar</button>'}</div>`;
  openSheet();
 }
-function readDraft(){const v=i=>document.getElementById(i);if(!v('m_name'))return;const num=i=>Math.max(0,Math.round(parseFloat((v(i).value||'0').replace(',','.'))||0));draft.name=v('m_name').value.trim();draft.kcal=num('m_kcal');draft.p=num('m_p');draft.c=num('m_c');draft.f=num('m_f');draft.note=v('m_note').value;const tm=v('m_time').value;if(/^\d\d:\d\d$/.test(tm)){const x=new Date(draft.ts);x.setHours(+tm.slice(0,2),+tm.slice(3),0,0);draft.ts=x.getTime()}}
+function readDraft(){const v=i=>document.getElementById(i);if(!v('m_name'))return;if(v('m_desc'))draft.desc=v('m_desc').value.slice(0,800);const num=i=>Math.max(0,Math.round(parseFloat((v(i).value||'0').replace(',','.'))||0));draft.name=v('m_name').value.trim();draft.kcal=num('m_kcal');draft.p=num('m_p');draft.c=num('m_c');draft.f=num('m_f');draft.note=v('m_note').value;const tm=v('m_time').value;if(/^\d\d:\d\d$/.test(tm)){const x=new Date(draft.ts);x.setHours(+tm.slice(0,2),+tm.slice(3),0,0);draft.ts=x.getTime()}}
 function updSum(){readDraft();const k=pm(draft.por);const el=document.getElementById('m_sum');if(el)el.textContent=`Total: ${Math.round(draft.kcal*k)} kcal · P ${Math.round(draft.p*k)} g`}
 async function saveDraft(){
  readDraft();const m=draft;
  if(m._new&&S.chat)delete S.chat; // comida registrada → el chat temporal termina
  if(m._data&&m.img){const ok=await imgPut(m.id,m._data);if(!ok){m.img=false;toast('No se pudo guardar la foto; se guardan los datos.')}}
- const rec={id:m.id,ts:m.ts,d:m.d,tags:m.tags,name:m.name,kcal:m.kcal,p:m.p,c:m.c,f:m.f,por:m.por,note:m.note,src:m.src,img:!!m.img};
+ const rec={id:m.id,ts:m.ts,d:m.d,tags:m.tags,name:m.name,desc:m.desc||undefined,kcal:m.kcal,p:m.p,c:m.c,f:m.f,por:m.por,note:m.note,src:m.src,img:!!m.img};
  const i=S.meals.findIndex(x=>x.id===m.id);if(i>=0)S.meals[i]=rec;else S.meals.push(rec);
  save();closeSheet();renderCom();
 }
@@ -1393,8 +1394,9 @@ document.addEventListener('click',async e=>{
    if(!S.api.url){m.textContent='Conecta tu proxy de IA en Comidas → Ajustes. Mientras tanto, elige la plantilla más parecida.';return}
    const ans=t.id==='m_reask'?(document.getElementById('m_ans')?.value||'').trim():'';if(t.id==='m_reask'&&!ans){toast('Escribe tu respuesta.');return}
    if(ans){draft.note=(draft.note?draft.note+' · ':'')+ans}
-   t.disabled=true;m.textContent=`Analizando ${(draft._extra||[]).length+1>1?'las fotos':'la foto'}…`;
-   try{const r=await estimateFromPhoto(draft._data,{tags:draft.tags,note:draft.note,name:draft.name,plate:draft.plate||'',extra:draft._extra||[],answer:ans});Object.assign(draft,{name:draft.name&&draft.src!=='auto'?draft.name:r.name,kcal:r.kcal,p:r.p,c:r.c,f:r.f,src:'auto',_ai:r});if(r.items.length&&(!draft.note||/^IA: /.test(draft.note)))draft.note='IA: '+r.items.map(x=>`${x.food} ~${Math.round(x.grams)} g`).join(', ')+(ans?' · '+ans:'');if(!draft.por)draft.por='todo';mealSheet();document.getElementById('m_autom')?.scrollIntoView({block:'center'})}
+   if(!draft._data&&!(draft.desc||'').trim()&&!draft.name){toast('Describe lo que comiste.');document.getElementById('m_desc')?.focus();return}
+   t.disabled=true;m.textContent=draft._data?`Analizando ${(draft._extra||[]).length+1>1?'las fotos':'la foto'}…`:'Calculando…';
+   try{const r=await estimateFromPhoto(draft._data,{tags:draft.tags,note:draft.note,name:draft.name,plate:draft.plate||'',extra:draft._extra||[],answer:ans,desc:draft.desc||''});Object.assign(draft,{name:draft.name&&draft.src!=='auto'?draft.name:r.name,kcal:r.kcal,p:r.p,c:r.c,f:r.f,src:'auto',_ai:r});if(r.items.length&&(!draft.note||/^IA: /.test(draft.note)))draft.note='IA: '+r.items.map(x=>`${x.food} ~${Math.round(x.grams)} g`).join(', ')+(ans?' · '+ans:'');if(!draft.por)draft.por='todo';mealSheet();document.getElementById('m_autom')?.scrollIntoView({block:'center'})}
    catch(x){m.textContent='No se pudo estimar ('+x.message+'). Usa una plantilla.';t.disabled=false}
    return}
   if(t.dataset.plate!==undefined){readDraft();draft.plate=t.dataset.plate;t.parentElement.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===t));return}

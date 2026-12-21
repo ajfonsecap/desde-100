@@ -180,6 +180,19 @@ function buildJob(body) {
     };
   }
 
+  if (body.mode === 'describe') { // sin foto: el usuario describe lo que comió
+    const desc = String(body.desc || body.name || '').trim().slice(0, 800);
+    if (!desc) return { error: 'sin_descripcion' };
+    return {
+      mode: 'photo', imgs: [],
+      text: 'Eres nutricionista. El usuario NO tiene foto: describió lo que comió así: "' + desc + '". ' +
+        'Convierte cada alimento en gramos (medidas caseras: taza ≈ 150–200 g de arroz cocido, palma de carne ≈ 120 g, arepa mediana ≈ 100 g, cucharada de aceite ≈ 13 g) ' +
+        'y estima kcal y macros de TODO lo descrito. Si no dice cantidad, asume una porción normal para un hombre adulto de ~100 kg. ' +
+        'Incluye aceite de cocción si dice frito, salteado o "con mantequilla". Si falta un dato que cambia mucho el resultado (cantidad, frito o no, bebida con azúcar), ' +
+        'haz UNA pregunta corta en ask; si no, ask = "". name = nombre corto del plato. Responde en español con el JSON pedido. ' + ctx.join(' ').replace('El usuario no indicó el tamaño del plato: dedúcelo de la imagen.', '')
+    };
+  }
+
   const raw = (Array.isArray(body.images) && body.images.length ? body.images : [body.image]).slice(0, 3);
   const imgs = [];
   let total = 0;
