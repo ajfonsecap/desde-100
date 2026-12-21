@@ -79,6 +79,7 @@ function doPost(e) {
     for (let i = 0; i < order.length; i++) {
       const fn = PROVIDERS[order[i]];
       if (!fn) continue;
+      if (Date.now() - T0 > 40000) { fails.push(order[i] + ':sin_tiempo'); continue; } // el iPhone corta a los ~60 s
       try {
         const r = fn(P, job);
         if (r) { r.provider = order[i]; r.ms = Date.now() - T0; if (fails.length) r.fallbacks = fails; return out(r); }
@@ -234,7 +235,7 @@ const PROVIDERS = {
     let j;
     try { j = call(url, { 'x-goog-api-key': key }, req); }
     catch (err) { // el modelo no admite ese ajuste → lo quitamos y lo recordamos
-      if (!req.generationConfig.thinkingConfig || err.message !== 'http_400') throw err;
+      if (!req.generationConfig.thinkingConfig || !/^http_400/.test(err.message)) throw err;
       delete req.generationConfig.thinkingConfig; P.setProperty('GEMINI_THINKING', 'off');
       j = call(url, { 'x-goog-api-key': key }, req);
     }
@@ -249,7 +250,7 @@ const PROVIDERS = {
     const url = 'https://api.groq.com/openai/v1/chat/completions';
     let model = P.getProperty('GROQ_MODEL') || P.getProperty(slot) || (vis ? 'meta-llama/llama-4-scout-17b-16e-instruct' : 'openai/gpt-oss-120b');
     try { return compat(url, key, model, job); } catch (err) {
-      if (!/http_40[04]/.test(err.message)) throw err;
+      if (!/^http_404|model_(not_found|decommissioned)|does not exist|decommissioned/i.test(err.message)) throw err;
       // el modelo ya no existe en Groq → elegimos uno vigente de su lista y lo recordamos
       const alt = groqPick(key, vis, model); if (!alt) throw err;
       P.setProperty(slot, alt);
@@ -259,8 +260,9 @@ const PROVIDERS = {
 
   github: function (P, job) {
     const key = P.getProperty('GITHUB_TOKEN'); if (!key) return null;
+    // gratis: máx. 8.000 tokens por petición → fotos en baja resolución y como mucho 2
     return compat('https://models.github.ai/inference/chat/completions', key,
-      P.getProperty('GITHUB_MODEL') || 'openai/gpt-4o-mini', job);
+      P.getProperty('GITHUB_MODEL') || 'openai/gpt-4o-mini', job, { maxImgs: 2, detail: 'low' });
   },
 
   openai: function (P, job) {
@@ -312,10 +314,12 @@ function groqPick(key, vis, avoid) {
 const JSON_HINT = ' Responde SOLO con un objeto JSON válido (sin texto alrededor) con estas claves: ' +
   'name (texto), kcal, protein, carbs, fat (números, gramos), confidence ("baja"|"media"|"alta"), ' +
   'items (lista de {food, grams, kcal}), tip (texto), ask (texto, o "" si no hace falta preguntar).';
-function compat(url, key, model, job) {
+function compat(url, key, model, job, opt) {
+  opt = opt || {};
   const content = [{ type: 'text', text: job.text + (job.mode === 'photo' ? JSON_HINT : '') }];
-  if (job.imgs) job.imgs.forEach(function (im) { content.push({ type: 'image_url', image_url: { url: im.dataUrl } }); });
-  const req = { model: model, messages: [{ role: 'user', content: job.imgs ? content : content[0].text }], temperature: 0.2, max_tokens: job.mode === 'photo' ? 900 : 1200 };
+  if (job.imgs) job.imgs.slice(0, opt.maxImgs || 5).forEach(function (im) { const iu = { url: im.dataUrl }; if (opt.detail) iu.detail = opt.detail; content.push({ type: 'image_url', image_url: iu }); });
+  const hasImg = !!(job.imgs && job.imgs.length);
+  const req = { model: model, messages: [{ role: 'user', content: hasImg ? content : content[0].text }], temperature: 0.2, max_tokens: job.mode === 'photo' ? 900 : 1200 };
   if (job.mode === 'photo') req.response_format = { type: 'json_object' };
   const raw = callRaw(url, { Authorization: 'Bearer ' + key, Accept: 'application/json' }, req);
   let text;
@@ -326,17 +330,21 @@ function compat(url, key, model, job) {
   return finish(job, text);
 }
 
+function errInfo(r) { // motivo corto que da la IA (sin datos personales) para poder diagnosticar
+  try { const j = JSON.parse(r.getContentText()); const e = j.error || j; return ' ' + String(e.message || e.code || e.status || '').slice(0, 90); } catch (x) { return ''; }
+}
+
 function callRaw(url, headers, payload) {
   const r = UrlFetchApp.fetch(url, { method: 'post', contentType: 'application/json', headers: headers, payload: JSON.stringify(payload), muteHttpExceptions: true });
   const code = r.getResponseCode();
-  if (code !== 200) throw new Error('http_' + code);
+  if (code !== 200) throw new Error('http_' + code + errInfo(r));
   return r.getContentText();
 }
 
 function call(url, headers, payload) {
   const r = UrlFetchApp.fetch(url, { method: 'post', contentType: 'application/json', headers: headers, payload: JSON.stringify(payload), muteHttpExceptions: true });
   const code = r.getResponseCode();
-  if (code !== 200) throw new Error('http_' + code); // 429 = sin cuota → se prueba la siguiente IA
+  if (code !== 200) throw new Error('http_' + code + errInfo(r)); // 429 = sin cuota → se prueba la siguiente IA
   return JSON.parse(r.getContentText());
 }
 
