@@ -16,6 +16,7 @@
  *   AI_ORDER           opcional · orden con fotos. Por defecto "gemini,groq,github,openai,claude"
  *   AI_ORDER_TEXT      opcional · orden sin fotos (preguntas, descripciones). Por defecto "groq,gemini,github,openai,claude" (Groq es el más rápido)
  *   GEMINI_THINKING    opcional · sin valor = razonamiento normal de Gemini; "low" = más rápido; "high" = más preciso y más lento
+ *   GROQ_MODEL_VIS     opcional · modelo de Groq para fotos (por defecto qwen/qwen3.6-27b; si deja de existir busca otro solo)
  *   GEMINI_ALT         opcional · modelos de Gemini de reserva si el principal está saturado (por defecto gemini-flash-lite-latest, 2.5-flash, 2.5-flash-lite, 2.0-flash)
  *   GEMINI_MODEL       opcional · por defecto "gemini-flash-latest"
  *   GROQ_MODEL         opcional · por defecto "meta-llama/llama-4-scout-17b-16e-instruct" (con visión)
@@ -259,15 +260,21 @@ const PROVIDERS = {
   groq: function (P, job) {
     const key = P.getProperty('GROQ_API_KEY'); if (!key) return null;
     const vis = !!(job.imgs && job.imgs.length), slot = vis ? 'GROQ_MODEL_AUTO_VIS' : 'GROQ_MODEL_AUTO';
-    const url = 'https://api.groq.com/openai/v1/chat/completions';
-    let model = P.getProperty('GROQ_MODEL') || P.getProperty(slot) || (vis ? 'meta-llama/llama-4-scout-17b-16e-instruct' : 'openai/gpt-oss-120b');
-    try { return compat(url, key, model, job); } catch (err) {
-      if (!/^http_404|model_(not_found|decommissioned)|does not exist|decommissioned/i.test(err.message)) throw err;
-      // el modelo ya no existe en Groq → elegimos uno vigente de su lista y lo recordamos
-      const alt = groqPick(key, vis, model);
-      if (!alt) throw new Error(vis ? 'Groq hoy no tiene un modelo gratis que lea fotos' : err.message);
-      P.setProperty(slot, alt);
-      return compat(url, key, alt, job);
+    const url = 'https://api.groq.com/openai/v1/chat/completions', opt = { maxImgs: 3 }; // Groq acepta hasta 3 fotos
+    const model = (vis ? P.getProperty('GROQ_MODEL_VIS') : P.getProperty('GROQ_MODEL')) || P.getProperty(slot) ||
+                  (vis ? 'qwen/qwen3.6-27b' : 'openai/gpt-oss-120b');
+    try { return compat(url, key, model, job, opt); } catch (err) {
+      const gone = /^http_404|model_(not_found|decommissioned)|does not exist|decommissioned/i.test(err.message);
+      const noImg = vis && /^http_400/.test(err.message) && /image|vision|multimodal|content must be a string/i.test(err.message);
+      if (!gone && !noImg) throw err;
+      // ese modelo ya no existe o no lee fotos → probamos otros de la lista de Groq y guardamos el que sirva
+      const cands = groqPick(key, vis, model);
+      if (!cands.length) throw new Error(vis ? 'Groq hoy no tiene un modelo gratis que lea fotos' : err.message);
+      let last = err;
+      for (let k = 0; k < cands.length && k < 3 && Date.now() - START < 30000; k++) {
+        try { const r = compat(url, key, cands[k], job, opt); P.setProperty(slot, cands[k]); return r; } catch (e2) { last = e2; }
+      }
+      throw last;
     }
   },
 
@@ -320,12 +327,13 @@ function groqModels(key) {
   if (r.getResponseCode() !== 200) return [];
   return (JSON.parse(r.getContentText()).data || []).filter(function (m) { return m.active !== false; }).map(function (m) { return m.id; });
 }
-function groqPick(key, vis, avoid) {
-  const ids = groqModels(key).filter(function (id) { return id !== avoid && !/whisper|tts|guard|playai|orpheus|compound/i.test(id); });
-  const prefs = vis ? [/llama-4/i, /vision|vl\b|-vl|scout|maverick/i, /gemma-3|gemma3/i, /qwen.*(vl|omni)|kimi.*vl|pixtral|llava/i]
+function groqPick(key, vis, avoid) { // lista ordenada de candidatos
+  const ids = groqModels(key).filter(function (id) { return id !== avoid && !/whisper|tts|guard|playai|orpheus|compound|embed/i.test(id); });
+  const prefs = vis ? [/qwen.*(vl|omni|3\.[5-9]|[4-9]\.)/i, /llama-4|scout|maverick/i, /vision|vl\b|-vl|muse|gemma-?3|kimi.*vl|pixtral|llava/i]
                     : [/gpt-oss-120b/i, /llama-3\.3-70b/i, /llama-4/i, /qwen|kimi|gpt-oss/i, /./];
-  for (let i = 0; i < prefs.length; i++) { const f = ids.filter(function (id) { return prefs[i].test(id); }); if (f.length) return f[0]; }
-  return null;
+  const out = [];
+  prefs.forEach(function (re) { ids.forEach(function (id) { if (re.test(id) && out.indexOf(id) < 0) out.push(id); }); });
+  return out;
 }
 
 /* IAs gratis con el mismo formato que OpenAI: piden "solo JSON" y les describimos los campos en el texto */
@@ -391,21 +399,51 @@ function probarClaves() {
   });
 }
 
-/* ---------- Prueba con una foto de comida (ejecútala desde el editor) ---------- */
+/* ---------- Prueba con una foto de comida: cada modelo por separado (ejecútala desde el editor) ---------- */
 function probarFoto() {
   const P = PropertiesService.getScriptProperties();
   const blob = UrlFetchApp.fetch('https://images.unsplash.com/photo-1512058564366-18510be2db19?w=640&q=70').getBlob();
   const img = 'data:image/jpeg;base64,' + Utilities.base64Encode(blob.getBytes());
   const job = buildJob({ images: [img, img, img], desc: 'Plato de arroz con pollo y un vaso de gaseosa' });
-  START = Date.now();
-  ['gemini', 'groq', 'github'].forEach(function (k) {
-    const t0 = Date.now();
+  const ok = [];
+  function probar(nombre, fn) {
+    const t0 = Date.now(); START = t0;
     try {
-      START = t0;
-      const r = PROVIDERS[k](P, job);
-      Logger.log(k + ': ' + (r ? 'OK → ' + r.name + ' · ' + r.kcal + ' kcal' : 'sin clave') + ' (' + ((Date.now() - t0) / 1000).toFixed(1) + ' s)');
+      const r = fn(); const s = ((Date.now() - t0) / 1000).toFixed(1);
+      Logger.log('✅ ' + nombre + ' → ' + r.name + ' · ' + r.kcal + ' kcal · P' + r.protein + ' C' + r.carbs + ' G' + r.fat + ' (' + s + ' s)');
+      ok.push(nombre + ' ' + s + ' s');
     } catch (e) {
-      Logger.log(k + ': ERROR ' + String(e && e.message || e).slice(0, 160) + ' (' + ((Date.now() - t0) / 1000).toFixed(1) + ' s)');
+      Logger.log('❌ ' + nombre + ' → ' + String(e && e.message || e).slice(0, 140) + ' (' + ((Date.now() - t0) / 1000).toFixed(1) + ' s)');
     }
-  });
+  }
+  const gk = P.getProperty('GEMINI_API_KEY');
+  if (gk) {
+    const gm = [P.getProperty('GEMINI_MODEL') || 'gemini-flash-latest'].concat(
+      (P.getProperty('GEMINI_ALT') || 'gemini-flash-lite-latest,gemini-2.5-flash,gemini-2.5-flash-lite,gemini-2.0-flash').split(','));
+    gm.forEach(function (m) {
+      m = m.trim();
+      probar('Gemini ' + m, function () {
+        const parts = [{ text: job.text }];
+        job.imgs.forEach(function (im) { parts.push({ inline_data: { mime_type: im.mime, data: im.b64 } }); });
+        const j = call('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(m) + ':generateContent', { 'x-goog-api-key': gk },
+          { contents: [{ parts: parts }], generationConfig: { temperature: 0.2, responseMimeType: 'application/json', responseSchema: geminiSchema(SCHEMA) } });
+        const c = (j.candidates || [])[0];
+        return finish(job, c && c.content ? c.content.parts.map(function (p) { return p.text || ''; }).join('') : '');
+      });
+    });
+  } else Logger.log('— Gemini: sin clave');
+  const qk = P.getProperty('GROQ_API_KEY');
+  if (qk) {
+    const cur = P.getProperty('GROQ_MODEL_VIS') || P.getProperty('GROQ_MODEL_AUTO_VIS') || 'qwen/qwen3.6-27b';
+    [cur].concat(groqPick(qk, true, cur)).slice(0, 5).forEach(function (m) {
+      probar('Groq ' + m, function () { return compat('https://api.groq.com/openai/v1/chat/completions', qk, m, job, { maxImgs: 3 }); });
+    });
+  } else Logger.log('— Groq: sin clave');
+  const hk = P.getProperty('GITHUB_TOKEN');
+  if (hk) {
+    [P.getProperty('GITHUB_MODEL') || 'openai/gpt-4o-mini', 'openai/gpt-4.1-mini'].forEach(function (m) {
+      probar('GitHub ' + m, function () { return compat('https://models.github.ai/inference/chat/completions', hk, m, job, { maxImgs: 2, detail: 'low' }); });
+    });
+  } else Logger.log('— GitHub: sin clave');
+  Logger.log('Funcionan: ' + (ok.length ? ok.join(' · ') : 'ninguno'));
 }
