@@ -127,6 +127,7 @@ li{margin:4px 0}
 .sec{margin-top:16px}
 .sec h3{margin-bottom:6px}
 #nb[hidden]{display:none!important}
+.msum{margin-top:12px;padding:12px;border-radius:16px;background:var(--sf);border:1px solid var(--ln)}.msum .mk{margin:10px 0 4px}.msum .mk b{font-family:var(--hf);font-size:30px;font-weight:800}.msum .mk span{display:block;color:var(--mu);font-size:13.5px;margin-top:2px}
 .chat{display:flex;flex-direction:column;gap:8px;margin:0 0 10px;max-height:60vh;overflow-y:auto}.cb{padding:9px 12px;border-radius:16px;font-size:14px;line-height:1.45;white-space:pre-wrap;max-width:88%}.cb.u{align-self:flex-end;background:var(--ac);color:#fff;border-bottom-right-radius:5px}.cb.a{align-self:flex-start;background:var(--sf);border:1px solid var(--ln);border-bottom-left-radius:5px}.cb.typing{color:var(--mu);font-style:italic}.chat .pick{align-self:flex-start;margin-top:-2px}.chat small{align-self:flex-start}.cb.err{align-self:center;font-size:12.5px;color:#c0392b}
 .coach .ct,.coach .ct.warn{display:block;color:inherit;font-weight:400;border-top:0;border-right:0;border-bottom:0;padding:10px 12px;border-radius:12px;margin-bottom:8px;background:var(--sf);border-left:4px solid #7fdcb5}.coach .ct.warn{border-left:4px solid #ff9f43;background:var(--sf)}.coach .ct.info{border-left-color:var(--ac)}.coach .ct b{font-size:14.5px}.coach .ct p{margin:4px 0 0;font-size:13.5px;color:var(--mu)}
 .recth{display:flex;gap:8px;margin-bottom:8px}.recth button{position:relative;width:72px;height:72px;border-radius:12px;overflow:hidden;padding:0;border:1px solid var(--ln);background:none}.recth img{width:100%;height:100%;object-fit:cover}.recth span{position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;background:#000a;color:#fff;font-size:14px;line-height:20px}.ntacts{display:flex;gap:8px;justify-content:flex-end;margin:0 0 10px}.ntacts .btn{font-size:13px;padding:7px 12px}.ntrow{display:flex;gap:8px;align-items:flex-start}.ntrow .daycard{flex:1}.ntrow.rd .daycard{opacity:.6}.ntrow .h{display:flex;align-items:center;gap:8px}.ntrow .h small{margin-left:auto;font-size:11.5px}.ntdot{width:9px;height:9px;border-radius:50%;background:var(--ac);flex:none}.ntdel{flex:none;width:38px;height:38px;margin-top:6px;border-radius:12px;border:1px solid var(--ln);background:var(--sf);color:var(--mu);font-size:15px}
@@ -797,7 +798,7 @@ async function estimateFromPhoto(dataUrl,ctx={}){
  const url=(S.api.url||'').trim();
  if(!url)throw new Error('NO_API');
  /* text/plain evita la petición previa CORS (necesario para Google Apps Script) */
- const r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...(dataUrl?{}:{mode:'describe',desc:ctx.desc||ctx.name||''}),images:[dataUrl,...(ctx.extra||[])].filter(Boolean),locale:'es',token:S.api.token||'',tags:ctx.tags,note:ctx.note,name:ctx.name,plate:ctx.plate,answer:ctx.answer})});
+ const r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...(dataUrl?{}:{mode:'describe'}),desc:ctx.desc||'',prev:ctx.prev||null,images:[dataUrl,...(ctx.extra||[])].filter(Boolean),locale:'es',token:S.api.token||'',tags:ctx.tags,note:ctx.note,name:ctx.name,plate:ctx.plate,answer:ctx.answer})});
  if(!r.ok)throw new Error('HTTP '+r.status);
  const j=await r.json();if(j.error)throw new Error(j.error);
  const n=v=>Math.max(0,Math.round(+v||0));
@@ -815,7 +816,7 @@ function renderCom(){
  <div class="kcal"><small>Calorías del día (aprox.)</small><div class="big">${Math.round(t.kcal)} <span style="font-size:22px">/ ${g.kcal}</span></div><div class="track"><b style="width:${pct(t.kcal,g.kcal)}%"></b></div>
  <div class="mac"><div>Proteína ${Math.round(t.p)}/${g.p} g<i><b style="width:${pct(t.p,g.p)}%"></b></i></div><div>Carbos ${Math.round(t.c)}/${g.c} g<i><b style="width:${pct(t.c,g.c)}%"></b></i></div><div>Grasa ${Math.round(t.f)}/${g.f} g<i><b style="width:${pct(t.f,g.f)}%"></b></i></div></div>
  <small style="display:block;margin-top:10px;font-weight:500">${t.kcal>g.kcal?'Por encima del objetivo: compensa con proteína magra y verduras el resto del día.':g.p-t.p>0?'Te faltan ~'+Math.round(g.p-t.p)+' g de proteína.':'Objetivo de proteína cumplido.'}</small></div>
- <div class="acts" style="margin-bottom:12px"><button class="btn p" id="addph" style="flex:1">${IC.cam} Foto de comida</button><button class="btn" id="addnp">Sin foto</button></div>`;
+ <button class="btn p w" id="addnp" style="margin-bottom:12px">＋ Registrar comida <small style="font-weight:500;opacity:.85">· foto, descripción o ambas</small></button>`;
  h+=list.length?list.map(m=>{const k=pm(m.por);return `<button class="meal" data-meal="${m.id}"><span class="ph" ${m.img?`data-img="${m.id}"`:''}>${m.img?'':'sin foto'}</span><span><span class="t">${hhmm(m.ts)} · ${(m.tags||[]).map(x=>`<span class="pill">${esc(x)}</span>`).join('')}${m.src!=='manual'?'<span class="pill est">estimación</span>':''}</span><h4>${esc(m.name||'Comida')}</h4><span class="k">${Math.round(m.kcal*k)} kcal</span> <span class="t">P ${Math.round(m.p*k)} · C ${Math.round(m.c*k)} · G ${Math.round(m.f*k)} · ${esc((PORC.find(p=>p[0]===m.por)||PORC[2])[1])}</span>${m.note?`<span class="t" style="display:block">${esc(m.note)}</span>`:''}</span></button>`}).join(''):'<div class="card"><p>Aún no hay comidas este día. Haz una foto antes de comer: la hora se guarda sola. No hay horarios fijos.</p></div>';
  h+=`<div class="card" id="aibox" style="margin-top:12px">${aiboxHTML()}</div>`;
  h+=`<details class="card" style="margin-top:12px" ${goalOpen?'open':''}><summary style="cursor:pointer;font-weight:600">Ajustes de objetivos e IA de fotos</summary>
@@ -841,28 +842,36 @@ async function newMeal(file){
 }
 async function editMeal(id){const m=S.meals.find(x=>x.id===id);if(!m)return;draft={...m,tags:[...(m.tags||[])],_data:m.img?await imgGet(id):null};mealSheet()}
 function mealSheet(){
- const m=draft,k=pm(m.por);
+ const m=draft,k=pm(m.por),ai=m._ai,has=!!(ai||m.kcal);
  const t=new Date(m.ts),tv=String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0');
- const extra=(m.tags||[]).filter(x=>!TAGS.includes(x));
- document.getElementById('mi').innerHTML=`<div class="hd"><div><h2 id="mt">${m._new?'Nueva comida':'Editar comida'}</h2><div class="mut">Las calorías y macros son una <b>estimación aproximada</b>.</div></div><button class="x" data-close aria-label="Cerrar">✕</button></div>
- ${m._data?`<img class="prev" src="${m._data}" alt="Foto de la comida">`:`<button class="btn w" id="mph" style="margin-top:10px">${IC.cam} Añadir foto</button>`}
- <div class="grid2"><label class="fld">Hora<input type="time" id="m_time" value="${tv}"></label><label class="fld">Nombre del plato<input id="m_name" value="${esc(m.name)}" placeholder="Ej. arroz con pollo"></label></div>
- <div class="sec" style="margin-top:12px"><b style="font-size:14px">Etiquetas</b><div class="chips">${[...TAGS,...extra].map(x=>`<button class="sm ${m.tags.includes(x)?'on':''}" data-tag="${esc(x)}">${esc(x)}</button>`).join('')}</div>
- <div class="grid2" style="grid-template-columns:minmax(0,1fr) auto"><label class="fld"><input id="m_newtag" placeholder="Otra etiqueta (ej. Cumpleaños)" aria-label="Otra etiqueta"></label><button class="btn" id="m_addtag">Añadir</button></div></div>
- <div class="sec"><b style="font-size:14px">${m._data?'1 · Analizar la foto con IA':'1 · Describe lo que comiste y la IA calcula'}</b>
- ${m._data?'':`<label class="fld" style="margin-top:6px"><textarea id="m_desc" rows="3" placeholder="Ej. 2 huevos revueltos con tomate, 1 arepa mediana con mantequilla y un café con leche">${esc(m.desc||'')}</textarea></label><p class="mut" style="margin:4px 0 0;font-size:12.5px">Cuanto más detalle (cantidades, cómo se cocinó, salsas, bebida), mejor. Si falta algo importante, la IA te pregunta.</p>`}
- ${m._data?`<p class="mut" style="margin:6px 0 4px">¿Tamaño del plato? (opcional)</p><div class="chips" style="margin-top:0">${PLATES.map(([k,n])=>`<button class="sm ${(m.plate||'')===k?'on':''}" data-plate="${k}">${n}</button>`).join('')}</div>
- <p class="mut" style="margin:8px 0 4px">Más vistas del mismo plato (opcional, hasta 2): de lado o de cerca ayudan a calcular la altura.</p>
- <div class="xviews">${(m._extra||[]).map((x,i)=>`<span><img src="${x}" alt="Vista ${i+2}"><button data-xdel="${i}" aria-label="Quitar vista ${i+2}">✕</button></span>`).join('')}${(m._extra||[]).length<2?`<button class="xadd" id="m_more">${IC.cam}<small>+ vista</small></button>`:''}</div>`:''}
- <button class="btn p w" id="m_auto" style="margin-top:10px">✨ ${m._data?'Analizar '+((m._extra||[]).length?(m._extra.length+1)+' fotos':'foto')+' con IA':'Calcular con IA'}</button><p class="mut" id="m_autom">${S.api.url?(m._ai?`Estimación de la ración completa${m._ai.conf?' · confianza '+(typeof m._ai.conf==='number'?Math.round(m._ai.conf*100)+'%':m._ai.conf):''}. Ahora marca cuánto comiste.`:(m._data?'La IA reconoce cada alimento y estima los gramos.':'La IA convierte tu descripción en gramos, kcal y macros.')):'Conecta tu proxy de IA en Comidas → Ajustes. Mientras tanto, usa las plantillas de abajo.'}</p>
- ${m._ai&&m._ai.items.length?`<div class="rows" style="margin:6px 0">${m._ai.items.map(x=>`<div><span>${esc(x.food)}</span><b>~${Math.round(x.grams)} g · ${Math.round(x.kcal)} kcal</b></div>`).join('')}</div>${m._ai.tip?`<p class="mut">💡 ${esc(m._ai.tip)}</p>`:''}`:''}
- ${m._ai&&m._ai.ask?`<div class="hint" style="margin-top:8px"><b>La IA pregunta:</b> ${esc(m._ai.ask)}<div class="grid2" style="grid-template-columns:minmax(0,1fr) auto;margin-top:8px"><label class="fld"><input id="m_ans" placeholder="Tu respuesta" aria-label="Respuesta a la IA"></label><button class="btn p" id="m_reask">Recalcular</button></div></div>`:''}
- <b style="font-size:14px">O elige el plato más parecido</b><div class="presets">${PRESETS.map((p,i)=>`<button data-pre="${i}">${esc(p[0])}<small>${p[1]} kcal · P${p[2]} C${p[3]} G${p[4]}</small></button>`).join('')}</div></div>
- <div class="sec"><b style="font-size:14px">2 · Ración completa (ajusta si hace falta)</b><div class="grid4"><label class="fld">kcal<input inputmode="numeric" id="m_kcal" value="${m.kcal||''}"></label><label class="fld">Prot. g<input inputmode="numeric" id="m_p" value="${m.p||''}"></label><label class="fld">Carb. g<input inputmode="numeric" id="m_c" value="${m.c||''}"></label><label class="fld">Grasa g<input inputmode="numeric" id="m_f" value="${m.f||''}"></label></div></div>
- <div class="sec"><b style="font-size:14px">3 · ¿Cuánto comiste?</b><div class="chips">${PORC.map(p=>`<button data-por="${p[0]}" class="${m.por===p[0]?'on':''}">${p[1]} ×${String(p[2]).replace('.',',')}</button>`).join('')}</div>
- <p style="margin:8px 0 0;font-weight:600" id="m_sum">Total: ${Math.round((m.kcal||0)*k)} kcal · P ${Math.round((m.p||0)*k)} g</p></div>
- <label class="fld sec">Notas (platos variados, salsas, bebida…)<textarea id="m_note" placeholder="Ej. plato compartido, salsa aparte">${esc(m.note)}</textarea></label>
- <div class="acts" style="margin-top:14px"><button class="btn p" id="m_save" style="flex:1">Guardar</button>${m._new?'':'<button class="btn" id="m_del" style="color:var(--bad)">Borrar</button>'}</div>`;
+ const extra=(m.tags||[]).filter(x=>!TAGS.includes(x)),busy=m._busy;
+ const nameF=`<label class="fld">Nombre del plato<input id="m_name" value="${esc(m.name)}" placeholder="Ej. arroz con pollo"></label>`;
+ document.getElementById('mi').innerHTML=`<div class="hd"><div><h2 id="mt">${m._new?'Registrar comida':'Editar comida'}</h2><div class="mut">Foto, descripción o ambas. Las calorías son una <b>estimación aproximada</b>.</div></div><button class="x" data-close aria-label="Cerrar">✕</button></div>
+ <div class="sec" style="margin-top:10px">
+ ${m._data?`<img class="prev" src="${m._data}" alt="Foto de la comida"><div class="xviews" style="margin-top:8px">${(m._extra||[]).map((x,i)=>`<span><img src="${x}" alt="Vista ${i+2}"><button data-xdel="${i}" aria-label="Quitar vista ${i+2}">✕</button></span>`).join('')}${(m._extra||[]).length<2?`<button class="xadd" id="m_more">${IC.cam}<small>+ vista</small></button>`:''}<button class="btn sm" id="m_rmph" style="margin-left:auto;align-self:center">Quitar foto</button></div>
+ <p class="mut" style="margin:8px 0 4px;font-size:12.5px">Tamaño del plato (opcional)</p><div class="chips" style="margin-top:0">${PLATES.map(([k,n])=>`<button class="sm ${(m.plate||'')===k?'on':''}" data-plate="${k}">${n}</button>`).join('')}</div>`
+ :`<button class="btn w" id="mph">${IC.cam} Añadir foto (opcional)</button>`}
+ <label class="fld" style="margin-top:10px">${m._data?'Descripción (opcional)':'Describe lo que comiste'}<textarea id="m_desc" rows="2" placeholder="${m._data?'Ej. es arroz con pollo, frito en poco aceite, con jugo de naranja':'Ej. 2 huevos revueltos, 1 arepa mediana con mantequilla y café con leche'}">${esc(m.desc||'')}</textarea></label>
+ <button class="btn p w" id="m_auto" style="margin-top:10px" ${busy?'disabled':''}>✨ ${busy?'Calculando…':ai?'Volver a calcular desde cero':'Calcular calorías'}</button>
+ <p class="mut" id="m_autom" style="margin:6px 0 0">${S.api.url?(m._err?esc(m._err):ai?'':'Con foto, descripción o ambas: la IA reconoce cada alimento y estima gramos, kcal y macros.'):'Conecta tu proxy de IA en Comidas → Ajustes. Mientras tanto, usa una plantilla en «Más detalles».'}</p></div>
+ ${has?`<div class="msum">
+  ${nameF}
+  <div class="mk"><b>${Math.round(m.kcal)}</b> kcal <span>P ${Math.round(m.p)} g · C ${Math.round(m.c)} g · G ${Math.round(m.f)} g</span></div>
+  ${ai&&ai.items.length?`<div class="rows" style="margin:6px 0">${ai.items.map(x=>`<div><span>${esc(x.food)}</span><b>~${Math.round(x.grams)} g · ${Math.round(x.kcal)} kcal</b></div>`).join('')}</div>`:''}
+  ${ai&&ai.conf?`<p class="mut" style="margin:2px 0;font-size:12.5px">Confianza ${esc(String(ai.conf))}${ai.tip?' · 💡 '+esc(ai.tip):''}</p>`:''}
+  ${(m._fix||[]).length?`<p class="mut" style="margin:2px 0;font-size:12.5px">Ajustes aplicados: ${esc(m._fix.join(' · '))}</p>`:''}
+  ${ai&&ai.ask?`<div class="hint"><b>La IA pregunta:</b> ${esc(ai.ask)}</div>`:''}
+  <div class="grid2" style="grid-template-columns:minmax(0,1fr) auto;margin-top:8px"><label class="fld"><input id="m_fix" placeholder="${ai&&ai.ask?'Tu respuesta':'¿Algo no cuadra? Ej. era media arepa, sin mantequilla'}" aria-label="Ajuste para la IA"></label><button class="btn" id="m_adjust" ${busy||!S.api.url?'disabled':''}>Ajustar</button></div>
+  <b style="font-size:14px;display:block;margin-top:12px">¿Cuánto comiste?</b><div class="chips">${PORC.map(p=>`<button data-por="${p[0]}" class="${m.por===p[0]?'on':''}">${p[1]} ×${String(p[2]).replace('.',',')}</button>`).join('')}</div>
+  <p style="margin:8px 0 0;font-weight:700" id="m_sum">Total: ${Math.round((m.kcal||0)*k)} kcal · P ${Math.round((m.p||0)*k)} g</p></div>`:''}
+ <details class="sec" ${has?'':''}><summary style="cursor:pointer;font-weight:600;font-size:14px">Más detalles: hora, etiquetas, números a mano, plantillas</summary>
+  <div class="grid2" style="margin-top:8px"><label class="fld">Hora<input type="time" id="m_time" value="${tv}"></label>${has?'':nameF}</div>
+  <div class="chips">${[...TAGS,...extra].map(x=>`<button class="sm ${m.tags.includes(x)?'on':''}" data-tag="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+  <div class="grid2" style="grid-template-columns:minmax(0,1fr) auto"><label class="fld"><input id="m_newtag" placeholder="Otra etiqueta (ej. Cumpleaños)" aria-label="Otra etiqueta"></label><button class="btn" id="m_addtag">Añadir</button></div>
+  <p class="mut" style="margin:10px 0 4px">Ración completa (ajusta los números si quieres)</p><div class="grid4"><label class="fld">kcal<input inputmode="numeric" id="m_kcal" value="${m.kcal||''}"></label><label class="fld">Prot. g<input inputmode="numeric" id="m_p" value="${m.p||''}"></label><label class="fld">Carb. g<input inputmode="numeric" id="m_c" value="${m.c||''}"></label><label class="fld">Grasa g<input inputmode="numeric" id="m_f" value="${m.f||''}"></label></div>
+  <p class="mut" style="margin:10px 0 4px">O elige el plato más parecido</p><div class="presets">${PRESETS.map((p,i)=>`<button data-pre="${i}">${esc(p[0])}<small>${p[1]} kcal · P${p[2]} C${p[3]} G${p[4]}</small></button>`).join('')}</div>
+  <label class="fld" style="margin-top:10px">Notas<textarea id="m_note" placeholder="Ej. plato compartido, salsa aparte">${esc(m.note)}</textarea></label></details>
+ <div class="acts" style="margin-top:14px"><button class="btn p" id="m_save" style="flex:1" ${busy?'disabled':''}>${has?'✓ Confirmar y guardar':'Guardar'}</button>${m._new?'':'<button class="btn" id="m_del" style="color:var(--bad)">Borrar</button>'}</div>`;
  openSheet();
 }
 function readDraft(){const v=i=>document.getElementById(i);if(!v('m_name'))return;if(v('m_desc'))draft.desc=v('m_desc').value.slice(0,800);const num=i=>Math.max(0,Math.round(parseFloat((v(i).value||'0').replace(',','.'))||0));draft.name=v('m_name').value.trim();draft.kcal=num('m_kcal');draft.p=num('m_p');draft.c=num('m_c');draft.f=num('m_f');draft.note=v('m_note').value;const tm=v('m_time').value;if(/^\d\d:\d\d$/.test(tm)){const x=new Date(draft.ts);x.setHours(+tm.slice(0,2),+tm.slice(3),0,0);draft.ts=x.getTime()}}
@@ -1076,7 +1085,7 @@ function renderIni(){
  <div class="card"><div class="ring"><div class="rw">${ringSVG(t.kcal,g.kcal)}<div><b>${Math.abs(rem)}</b><small>kcal ${rem>=0?'restantes':'de más'}</small></div></div>
  <div class="rows"><div><span>Calorías diarias</span><b>${g.kcal}</b></div><div><span>Consumidas</span><b>${Math.round(t.kcal)}</b></div><div><span>Proteína</span><b>${Math.round(t.p)}/${g.p} g</b></div><div><span>Registros</span><b>${mealsOf(today).length}</b></div></div></div>
  <p class="mut" style="margin:10px 0 0;font-size:12.5px">${esc(goalWhy(today))}</p>
- <button class="btn p w" id="addph2" style="margin-top:12px">${IC.cam} Foto de comida</button></div>`;
+ <button class="btn p w" id="addph2" style="margin-top:12px">＋ Registrar comida</button></div>`;
  h+=` ${retoCard(false)}
  <div class="sech"><h3>Potencia tu entrenamiento</h3></div>
  <div class="tiles"><button data-lib="pierna">${ICN.mus}Grupo muscular</button><button data-lib="fav">${ICN.heart}Mis favoritos</button><button id="sos">${ICN.knee}Rodilla SOS</button></div>
@@ -1350,7 +1359,7 @@ document.addEventListener('click',async e=>{
  if(t.id==='tfsave'){const id=Date.now().toString(36),ks=Object.keys(tfD.imgs);t.disabled=true;let ok=true;for(const k of ks)ok=await imgPut(`tf:${id}:${k}`,tfD.imgs[k])&&ok;if(!ok){toast('No se pudieron guardar las fotos.');t.disabled=false;return}S.tf.push({id,d:tfD.d,p:ks});S.tf.sort((a,b)=>a.d<b.d?-1:1);save();tfD=null;closeSheet();if(S.tf.length>1)celebrate();toast('Fotos guardadas en este teléfono');go('pro');return}
  if(t.dataset.tfdel){if(!confirm('¿Borrar esta sesión de fotos? No se puede deshacer.'))return;const id=t.dataset.tfdel;TFP.forEach(([k])=>imgDel(`tf:${id}:${k}`));S.tf=S.tf.filter(x=>x.id!==id);save();R[view]();return}
  if(t.dataset.tfpose){tfPose=t.dataset.tfpose;R[view]();return}
- if(t.id==='addph2'){photoFor=null;mday=today;photo.click();return}
+ if(t.id==='addph2'){mday=today;newMeal(null);return}
  if(t.id==='gymtoday'){S.gym[today]=S.gym[today]?0:1;save();renderIni();renderHdr();return}
  if(t.id==='editreto'){retoSheet();return}
  if(t.dataset.rd){t.classList.toggle('on');const n=document.querySelectorAll('#rdays .on').length;document.getElementById('rn').textContent=n+' días por semana';return}
@@ -1390,15 +1399,17 @@ document.addEventListener('click',async e=>{
   if(t.id==='m_addtag'){const v=document.getElementById('m_newtag').value.trim().slice(0,30);if(v&&!draft.tags.includes(v)){readDraft();draft.tags.push(v);mealSheet()}return}
   if(t.dataset.pre){const p=PRESETS[+t.dataset.pre];readDraft();if(!draft.name)draft.name=p[0];draft.kcal=p[1];draft.p=p[2];draft.c=p[3];draft.f=p[4];draft.src='plantilla';['kcal','p','c','f'].forEach(k=>document.getElementById('m_'+k).value=draft[k]);document.getElementById('m_name').value=draft.name;updSum();return}
   if(t.dataset.por){draft.por=t.dataset.por;t.parentElement.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===t));updSum();return}
-  if(t.id==='m_auto'||t.id==='m_reask'){const m=document.getElementById('m_autom');readDraft();
-   if(!S.api.url){m.textContent='Conecta tu proxy de IA en Comidas → Ajustes. Mientras tanto, elige la plantilla más parecida.';return}
-   const ans=t.id==='m_reask'?(document.getElementById('m_ans')?.value||'').trim():'';if(t.id==='m_reask'&&!ans){toast('Escribe tu respuesta.');return}
-   if(ans){draft.note=(draft.note?draft.note+' · ':'')+ans}
-   if(!draft._data&&!(draft.desc||'').trim()&&!draft.name){toast('Describe lo que comiste.');document.getElementById('m_desc')?.focus();return}
-   t.disabled=true;m.textContent=draft._data?`Analizando ${(draft._extra||[]).length+1>1?'las fotos':'la foto'}…`:'Calculando…';
-   try{const r=await estimateFromPhoto(draft._data,{tags:draft.tags,note:draft.note,name:draft.name,plate:draft.plate||'',extra:draft._extra||[],answer:ans,desc:draft.desc||''});Object.assign(draft,{name:draft.name&&draft.src!=='auto'?draft.name:r.name,kcal:r.kcal,p:r.p,c:r.c,f:r.f,src:'auto',_ai:r});if(r.items.length&&(!draft.note||/^IA: /.test(draft.note)))draft.note='IA: '+r.items.map(x=>`${x.food} ~${Math.round(x.grams)} g`).join(', ')+(ans?' · '+ans:'');if(!draft.por)draft.por='todo';mealSheet();document.getElementById('m_autom')?.scrollIntoView({block:'center'})}
-   catch(x){m.textContent='No se pudo estimar ('+x.message+'). Usa una plantilla.';t.disabled=false}
-   return}
+  if(t.id==='m_rmph'){readDraft();draft._data=null;draft.img=false;draft._extra=[];draft.plate='';mealSheet();return}
+  if(t.id==='m_auto'||t.id==='m_adjust'){readDraft();
+   if(!S.api.url){draft._err='Conecta tu proxy de IA en Comidas → Ajustes. Mientras tanto, usa una plantilla en «Más detalles».';mealSheet();return}
+   if(t.id==='m_adjust'){const fx=(document.getElementById('m_fix')?.value||'').trim().slice(0,200);if(!fx){toast('Escribe qué quieres cambiar.');return}draft._fix=[...(draft._fix||[]),fx]}else draft._fix=[];
+   if(!draft._data&&!(draft.desc||'').trim()&&!draft.name){toast('Añade una foto o describe lo que comiste.');document.getElementById('m_desc')?.focus();return}
+   const prev=t.id==='m_adjust'&&draft._ai?{name:draft.name,kcal:draft.kcal,protein:draft.p,carbs:draft.c,fat:draft.f,items:draft._ai.items}:null;
+   draft._busy=1;draft._err='';mealSheet();
+   try{const r=await estimateFromPhoto(draft._data,{tags:draft.tags,name:draft.src==='auto'?'':draft.name,plate:draft.plate||'',extra:draft._extra||[],answer:(draft._fix||[]).join('. '),desc:draft.desc||'',prev});
+    Object.assign(draft,{name:draft.name&&draft.src!=='auto'?draft.name:r.name,kcal:r.kcal,p:r.p,c:r.c,f:r.f,src:'auto',_ai:r});if(!draft.por)draft.por='todo'}
+   catch(x){draft._err='No se pudo calcular ('+x.message+'). Inténtalo otra vez o usa una plantilla en «Más detalles».'}
+   draft._busy=0;mealSheet();document.querySelector('#mi .msum')?.scrollIntoView({block:'start',behavior:'smooth'});return}
   if(t.dataset.plate!==undefined){readDraft();draft.plate=t.dataset.plate;t.parentElement.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===t));return}
   if(t.id==='m_more'){readDraft();photoFor='extra';photo.click();return}
   if(t.dataset.xdel){readDraft();draft._extra.splice(+t.dataset.xdel,1);mealSheet();return}

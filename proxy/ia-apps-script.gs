@@ -124,7 +124,8 @@ function buildJob(body) {
   if (body.note) ctx.push('Nota: ' + String(body.note).slice(0, 300) + '.');
   if (body.plate && PLATES[body.plate]) ctx.push('Tamaño del recipiente indicado por el usuario: ' + PLATES[body.plate] + '.');
   else ctx.push('El usuario no indicó el tamaño del plato: dedúcelo de la imagen.');
-  if (body.answer) ctx.push('Respuesta del usuario a tu pregunta anterior: ' + String(body.answer).slice(0, 300) + '. No vuelvas a preguntar lo mismo.');
+  if (body.prev) ctx.push('Tu estimación anterior fue: ' + JSON.stringify(body.prev).slice(0, 900) + '. Parte de ella y aplica las correcciones del usuario; recalcula los totales.');
+  if (body.answer) ctx.push('Correcciones o respuestas del usuario (tienen prioridad sobre lo que ves o supones): ' + String(body.answer).slice(0, 600) + '. No vuelvas a preguntar lo mismo; si ya está claro, ask = "".');
 
   // Conversación corta que manda la app (temporal: se borra al registrar una comida o tras 45 min): así cualquier IA continúa donde iba la otra
   const hist = (Array.isArray(body.history) ? body.history : []).slice(-8).map(function (m) {
@@ -209,7 +210,7 @@ function buildJob(body) {
       'El usuario no tiene balanza y no se sirve él mismo, así que estima los gramos de cada alimento ' +
       'con referencias de tamaño (plato llano ≈ 26 cm, cubiertos, vaso, mano). Incluye aceite de cocción, ' +
       'salsas, fritos y bebidas visibles. Si dudas entre dos tamaños, elige el intermedio. ' +
-      'Responde en español con el JSON pedido. ' + ctx.join(' ')
+      'Responde en español con el JSON pedido. ' + (body.desc ? 'El usuario lo describe así: "' + String(body.desc).slice(0, 800) + '". ' : '') + ctx.join(' ')
   };
 }
 
