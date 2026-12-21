@@ -390,3 +390,22 @@ function probarClaves() {
     }
   });
 }
+
+/* ---------- Prueba con una foto de comida (ejecútala desde el editor) ---------- */
+function probarFoto() {
+  const P = PropertiesService.getScriptProperties();
+  const blob = UrlFetchApp.fetch('https://images.unsplash.com/photo-1512058564366-18510be2db19?w=640&q=70').getBlob();
+  const img = 'data:image/jpeg;base64,' + Utilities.base64Encode(blob.getBytes());
+  const job = buildJob({ images: [img, img, img], desc: 'Plato de arroz con pollo y un vaso de gaseosa' });
+  START = Date.now();
+  ['gemini', 'groq', 'github'].forEach(function (k) {
+    const t0 = Date.now();
+    try {
+      START = t0;
+      const r = PROVIDERS[k](P, job);
+      Logger.log(k + ': ' + (r ? 'OK → ' + r.name + ' · ' + r.kcal + ' kcal' : 'sin clave') + ' (' + ((Date.now() - t0) / 1000).toFixed(1) + ' s)');
+    } catch (e) {
+      Logger.log(k + ': ERROR ' + String(e && e.message || e).slice(0, 160) + ' (' + ((Date.now() - t0) / 1000).toFixed(1) + ' s)');
+    }
+  });
+}
