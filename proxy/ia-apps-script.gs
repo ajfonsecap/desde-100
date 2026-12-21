@@ -15,7 +15,7 @@
  *   ANTHROPIC_API_KEY  clave de console.anthropic.com
  *   AI_ORDER           opcional · orden con fotos. Por defecto "gemini,groq,github,openai,claude"
  *   AI_ORDER_TEXT      opcional · orden sin fotos (preguntas, descripciones). Por defecto "groq,gemini,github,openai,claude" (Groq es el más rápido)
- *   GEMINI_THINKING    opcional · "low" por defecto (más rápido); "off" para no enviarlo; "high" para más precisión y más espera
+ *   GEMINI_THINKING    opcional · sin valor = razonamiento normal de Gemini; "low" = más rápido; "high" = más preciso y más lento
  *   GEMINI_MODEL       opcional · por defecto "gemini-flash-latest"
  *   GROQ_MODEL         opcional · por defecto "meta-llama/llama-4-scout-17b-16e-instruct" (con visión)
  *   GITHUB_MODEL       opcional · por defecto "openai/gpt-4o-mini"
@@ -228,8 +228,8 @@ const PROVIDERS = {
     if (job.imgs) job.imgs.forEach(function (im) { parts.push({ inline_data: { mime_type: im.mime, data: im.b64 } }); });
     const req = { contents: [{ parts: parts }], generationConfig: { temperature: 0.2 } };
     if (job.mode === 'photo') { req.generationConfig.responseMimeType = 'application/json'; req.generationConfig.responseSchema = geminiSchema(SCHEMA); }
-    // Menos "pensamiento" = respuesta mucho más rápida; para estimar comida basta
-    const think = P.getProperty('GEMINI_THINKING') || 'low';
+    // Por defecto Gemini razona a su manera (más preciso). Con GEMINI_THINKING = low responde más rápido
+    const think = P.getProperty('GEMINI_THINKING') || 'off';
     if (think !== 'off') req.generationConfig.thinkingConfig = { thinkingLevel: think };
     const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent';
     let j;
