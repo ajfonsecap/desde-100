@@ -3,7 +3,7 @@
  *
  * Recibe la foto del plato (o una pregunta escrita) y la envía a tus IAs EN ORDEN:
  * si la primera falla o se quedó sin cuota, prueba la siguiente.
- * Orden por defecto: Gemini → Groq → Z.ai → Cohere → OpenRouter (con plan gratis) → OpenAI → Claude (de pago).
+ * Orden por defecto: Gemini → Groq → Z.ai → Cohere (con plan gratis) → OpenAI → Claude (de pago).
  *
  * Propiedades del script (Configuración del proyecto → Propiedades del script).
  * Solo guarda las claves de las IAs que tengas; las que falten se saltan.
@@ -12,11 +12,10 @@
  *   GROQ_API_KEY       clave gratis de console.groq.com
  *   ZAI_API_KEY        clave gratis de z.ai (usa GLM-4.6V-Flash, gratis y lee fotos)
  *   COHERE_API_KEY     clave de prueba gratis de dashboard.cohere.com (uso personal, unas 1.000 llamadas al mes)
- *   OPENROUTER_API_KEY clave gratis de openrouter.ai/keys (sin tarjeta)
  *   OPENAI_API_KEY     clave de platform.openai.com
  *   ANTHROPIC_API_KEY  clave de console.anthropic.com
- *   AI_ORDER           opcional · orden con fotos. Por defecto "gemini,groq,zai,cohere,openrouter,openai,claude"
- *   AI_ORDER_TEXT      opcional · orden sin fotos (preguntas, descripciones). Por defecto "groq,gemini,zai,cohere,openrouter,openai,claude" (Groq es el más rápido)
+ *   AI_ORDER           opcional · orden con fotos. Por defecto "gemini,groq,zai,cohere,openai,claude"
+ *   AI_ORDER_TEXT      opcional · orden sin fotos (preguntas, descripciones). Por defecto "groq,gemini,zai,cohere,openai,claude" (Groq es el más rápido)
  *   GEMINI_THINKING    opcional · sin valor = razonamiento normal de Gemini; "low" = más rápido; "high" = más preciso y más lento
  *   GROQ_MODEL_VIS     opcional · modelo de Groq para fotos (por defecto qwen/qwen3.8-27b; si deja de existir busca otro solo)
  *   GEMINI_ALT         opcional · modelos de Gemini de reserva si el principal está saturado (por defecto gemini-3.1-flash-lite)
@@ -24,7 +23,6 @@
  *   GROQ_MODEL         opcional · modelo de Groq para texto (por defecto openai/gpt-oss-120b)
  *   ZAI_MODEL          opcional · por defecto "glm-4.6v-flash"
  *   COHERE_MODEL       opcional · por defecto "command-a-vision-07-2025"
- *   OPENROUTER_MODEL   opcional · por defecto "openrouter/free" (elige solo un modelo gratis que lea fotos)
  *   OPENAI_MODEL       opcional · por defecto "gpt-4o-mini" (económico con visión; cámbialo si OpenAI lo retira)
  *   CLAUDE_MODEL       opcional · por defecto "claude-sonnet-5-5" (buen equilibrio precio/visión)
  */
@@ -80,8 +78,8 @@ function doPost(e) {
     if (job.error) return out(job);
 
     const vis = !!(job.imgs && job.imgs.length);
-    const order = (vis ? (P.getProperty('AI_ORDER') || 'gemini,groq,zai,cohere,openrouter,openai,claude')
-                       : (P.getProperty('AI_ORDER_TEXT') || 'groq,gemini,zai,cohere,openrouter,openai,claude')).split(',').map(function (x) { return x.trim(); });
+    const order = (vis ? (P.getProperty('AI_ORDER') || 'gemini,groq,zai,cohere,openai,claude')
+                       : (P.getProperty('AI_ORDER_TEXT') || 'groq,gemini,zai,cohere,openai,claude')).split(',').map(function (x) { return x.trim(); });
     const fails = [], T0 = Date.now(); START = T0;
     // 2ª vuelta: solo las IAs que fallaron por saturación (429/5xx) y solo si queda tiempo
     let ronda = order;
@@ -291,7 +289,8 @@ const PROVIDERS = {
   },
 
   zai: function (P, job) {
-    const key = P.getProperty('ZAI_API_KEY'); if (!key) return null;
+    const key = (P.getProperty('ZAI_API_KEY') || '').replace(/\s+/g, ''); if (!key) return null;
+    if (!/^[^.]+\.[^.]+$/.test(key)) throw new Error('ZAI_API_KEY incompleta: debe ser ID.secreto, con un punto en medio');
     const url = 'https://api.z.ai/api/paas/v4/chat/completions', model = P.getProperty('ZAI_MODEL') || 'glm-4.6v-flash';
     const opt = { maxImgs: 3, max: 2000, secs: 20, noFormat: true, extra: { thinking: { type: 'disabled' } } };
     try { return compat(url, key, model, job, opt); } catch (err) {
@@ -303,23 +302,6 @@ const PROVIDERS = {
   cohere: function (P, job) {
     const key = P.getProperty('COHERE_API_KEY'); if (!key) return null;
     return compat('https://api.cohere.com/v2/chat', key, P.getProperty('COHERE_MODEL') || 'command-a-vision-07-2025', job, { maxImgs: 3, max: 1500, secs: 20, noFormat: true });
-  },
-
-  openrouter: function (P, job) {
-    const key = P.getProperty('OPENROUTER_API_KEY'); if (!key) return null;
-    const vis = !!(job.imgs && job.imgs.length), slot = vis ? 'OPENROUTER_AUTO_VIS' : 'OPENROUTER_AUTO';
-    const url = 'https://openrouter.ai/api/v1/chat/completions', opt = { maxImgs: 3, max: 2000, secs: 10 }, t0 = Date.now();
-    const model = P.getProperty('OPENROUTER_MODEL') || P.getProperty(slot) || 'openrouter/free';
-    try { return compat(url, key, model, job, opt); } catch (err) {
-      if (/^http_(401|402)|sin_tiempo/.test(err.message)) throw err; // clave o tiempo: otro modelo no lo arregla
-      // ese modelo gratis falló → probamos hasta 3 más de su lista y recordamos el que conteste
-      const cands = openrouterPick(key, vis, model);
-      let last = err;
-      for (let k = 0; k < cands.length && k < 3 && Date.now() - t0 < 15000; k++) {
-        try { const r = compat(url, key, cands[k], job, opt); P.setProperty(slot, cands[k]); r.model = cands[k]; return r; } catch (e2) { last = e2; }
-      }
-      throw last;
-    }
   },
 
   openai: function (P, job) {
@@ -373,17 +355,6 @@ function groqCall(url, key, model, job, opt) {
     }
   }
   throw last;
-}
-function openrouterPick(key, vis, avoid) { // modelos gratis de OpenRouter, los más nuevos primero
-  try {
-    const r = UrlFetchApp.fetch('https://openrouter.ai/api/v1/models', { headers: { Authorization: 'Bearer ' + key }, muteHttpExceptions: true, timeoutSeconds: 8 });
-    if (r.getResponseCode() !== 200) return [];
-    return (JSON.parse(r.getContentText()).data || []).filter(function (m) {
-      const a = m.architecture || {}, sal = a.output_modalities || ['text'];
-      return /:free$/.test(m.id) && m.id !== avoid && !/guard|safety|embed/i.test(m.id) && sal.length === 1 && sal[0] === 'text' &&
-        (!vis || (a.input_modalities || []).indexOf('image') >= 0);
-    }).sort(function (x, y) { return (y.created || 0) - (x.created || 0); }).map(function (m) { return m.id; });
-  } catch (e) { return []; }
 }
 function groqPick(key, vis, avoid) { // lista ordenada de candidatos
   const ids = groqModels(key).filter(function (id) { return id !== avoid && !/whisper|tts|guard|playai|orpheus|compound|embed/i.test(id); });
@@ -462,7 +433,7 @@ function finish(job, text) {
 /* ---------- Ejecútala desde el editor para autorizar y comprobar tus claves ---------- */
 function probarClaves() {
   const P = PropertiesService.getScriptProperties();
-  ['gemini', 'groq', 'zai', 'cohere', 'openrouter', 'openai', 'claude'].forEach(function (k) {
+  ['gemini', 'groq', 'zai', 'cohere', 'openai', 'claude'].forEach(function (k) {
     try {
       const t0 = Date.now(); START = t0;
       const r = PROVIDERS[k](P, { mode: 'ask', text: 'Responde solo: OK' });
@@ -485,7 +456,7 @@ function probarFoto() {
     const t0 = Date.now(); START = t0;
     try {
       const r = fn(); const s = ((Date.now() - t0) / 1000).toFixed(1);
-      Logger.log('✅ ' + nombre + ' → ' + r.name + ' · ' + r.kcal + ' kcal · P' + r.protein + ' C' + r.carbs + ' G' + r.fat + (r.model ? ' · ' + r.model : '') + ' (' + s + ' s)');
+      Logger.log('✅ ' + nombre + ' → ' + r.name + ' · ' + r.kcal + ' kcal · P' + r.protein + ' C' + r.carbs + ' G' + r.fat + ' (' + s + ' s)');
       ok.push(nombre + ' ' + s + ' s');
     } catch (e) {
       Logger.log('❌ ' + nombre + ' → ' + String(e && e.message || e).slice(0, 180) + ' (' + ((Date.now() - t0) / 1000).toFixed(1) + ' s)');
@@ -514,7 +485,7 @@ function probarFoto() {
       probar('Groq ' + m, function () { return groqCall('https://api.groq.com/openai/v1/chat/completions', qk, m, job, { maxImgs: 3, max: 2000 }); });
     });
   } else Logger.log('— Groq: sin clave');
-  [['Z.ai', 'zai', 'ZAI_API_KEY'], ['Cohere', 'cohere', 'COHERE_API_KEY'], ['OpenRouter', 'openrouter', 'OPENROUTER_API_KEY']].forEach(function (x) {
+  [['Z.ai', 'zai', 'ZAI_API_KEY'], ['Cohere', 'cohere', 'COHERE_API_KEY']].forEach(function (x) {
     if (P.getProperty(x[2])) probar(x[0], function () { return PROVIDERS[x[1]](P, job); });
     else Logger.log('— ' + x[0] + ': sin clave (se salta)');
   });
@@ -540,7 +511,5 @@ function verModelos() {
   lista('Groq', 'GROQ_API_KEY', 'https://api.groq.com/openai/v1/models',
     function (k) { return { Authorization: 'Bearer ' + k }; },
     function (j) { return (j.data || []).filter(function (m) { return m.active !== false; }).map(function (m) { return m.id; }); });
-  lista('OpenRouter gratis', 'OPENROUTER_API_KEY', 'https://openrouter.ai/api/v1/models',
-    function (k) { return { Authorization: 'Bearer ' + k }; },
-    function (j) { return (j.data || []).filter(function (m) { return /:free$/.test(m.id); }).map(function (m) { return m.id + (((m.architecture || {}).input_modalities || []).indexOf('image') >= 0 ? ' · 📷 lee fotos' : ''); }); });
+
 }

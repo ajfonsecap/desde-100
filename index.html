@@ -729,9 +729,9 @@ function shrink(file,max=640,q=.72){return new Promise((res,rej)=>{const url=URL
    y devuelva JSON:
      {name:"Arroz con pollo", kcal:620, protein:35, carbs:72, fat:18, confidence:0.6}
    Nunca pongas una clave de API en este archivo: guárdala en el servidor proxy. */
-const PROV={gemini:'Gemini',groq:'Groq (gratis)',zai:'Z.ai (gratis)',cohere:'Cohere (gratis)',openrouter:'OpenRouter (gratis)',openai:'ChatGPT',claude:'Claude'};
+const PROV={gemini:'Gemini',groq:'Groq (gratis)',zai:'Z.ai (gratis)',cohere:'Cohere (gratis)',openai:'ChatGPT',claude:'Claude'};
 /* Asistente de comida: una sola conversación corta; se borra al registrar una comida, al cambiar de día o tras 45 min sin uso.
-   El contexto viaja con cada mensaje, así que da igual qué IA responda (Gemini, Groq, OpenRouter…). */
+   El contexto viaja con cada mensaje, así que da igual qué IA responda (Gemini, Groq, Cohere…). */
 let recImgs=[],aiBusy=false;const CHAT_TTL=45*60e3;
 function chatMsgs(){if(S.chat&&Date.now()-S.chat.at<CHAT_TTL&&dk(new Date(S.chat.at))===dk()&&!S.meals.some(m=>m.ts>S.chat.at+60e3))return S.chat.m;if(S.chat){delete S.chat;save()}return[]}
 async function aiPost(o){

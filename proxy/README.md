@@ -1,4 +1,4 @@
-# Proxy de IA: Gemini → Groq → Z.ai → Cohere → OpenRouter → ChatGPT → Claude (Google Apps Script)
+# Proxy de IA: Gemini → Groq → Z.ai → Cohere → ChatGPT → Claude (Google Apps Script)
 
 La app envía la foto del plato (hasta 3 vistas) o una pregunta escrita a **tu propio** script de Google. El script prueba tus IAs **en orden** y, si una falla o se quedó sin cuota, pasa a la siguiente:
 
@@ -25,10 +25,9 @@ Solo necesitas las claves de las que quieras usar; las que falten se saltan. Tus
 | `GROQ_API_KEY` | Gratis: console.groq.com → API Keys → Create API Key |
 | `ZAI_API_KEY` | Gratis: z.ai → API keys (GLM-4.6V-Flash) |
 | `COHERE_API_KEY` | Clave de prueba gratis: dashboard.cohere.com/api-keys |
-| `OPENROUTER_API_KEY` | Gratis, sin tarjeta: openrouter.ai/keys |
 | `OPENAI_API_KEY` | Tu clave de OpenAI |
 | `ANTHROPIC_API_KEY` | Tu clave de Anthropic |
-| `AI_ORDER` | Opcional. Por defecto `gemini,groq,zai,cohere,openrouter,openai,claude`. Cambia el orden si quieres. |
+| `AI_ORDER` | Opcional. Por defecto `gemini,groq,zai,cohere,openai,claude`. Cambia el orden si quieres. |
 | `GEMINI_MODEL` / `OPENAI_MODEL` / `CLAUDE_MODEL` | Opcional. Por defecto `gemini-flash-latest`, `gpt-4o-mini` y `claude-sonnet-5-5` (los tres elegidos por precio; solo analizan imágenes de comida). Si un proveedor retira un modelo, pon aquí el nuevo nombre. |
 
 4. En el editor elige **probarClaves → Ejecutar**, autoriza los permisos (es tu propio script) y mira el registro: cada IA debe decir `OK` o `sin clave (se salta)`.
