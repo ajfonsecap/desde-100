@@ -17,7 +17,7 @@
  *   AI_ORDER_TEXT      opcional · orden sin fotos (preguntas, descripciones). Por defecto "groq,gemini,github,openai,claude" (Groq es el más rápido)
  *   GEMINI_THINKING    opcional · sin valor = razonamiento normal de Gemini; "low" = más rápido; "high" = más preciso y más lento
  *   GROQ_MODEL_VIS     opcional · modelo de Groq para fotos (por defecto qwen/qwen3.6-27b; si deja de existir busca otro solo)
- *   GEMINI_ALT         opcional · modelos de Gemini de reserva si el principal está saturado (por defecto gemini-flash-lite-latest, 3.5-flash, 2.5-flash, 2.5-flash-lite)
+ *   GEMINI_ALT         opcional · modelos de Gemini de reserva si el principal está saturado (por defecto gemini-3.5-flash-lite, 3.1-flash-lite, 3.5-flash)
  *   GEMINI_MODEL       opcional · por defecto "gemini-flash-latest"
  *   GROQ_MODEL         opcional · por defecto "meta-llama/llama-4-scout-17b-16e-instruct" (con visión)
  *   GITHUB_MODEL       opcional · por defecto "openai/gpt-4o-mini"
@@ -242,7 +242,7 @@ const PROVIDERS = {
         delete req.generationConfig.thinkingConfig; P.setProperty('GEMINI_THINKING', 'off');
         j = call(url, { 'x-goog-api-key': key }, req);
       } else if (/^http_(429|500|503|504)/.test(err.message)) { // "alta demanda": probamos otros modelos de Gemini
-        const alts = (P.getProperty('GEMINI_ALT') || 'gemini-flash-lite-latest,gemini-3.5-flash,gemini-2.5-flash,gemini-2.5-flash-lite').split(',').map(function (x) { return x.trim(); }).filter(function (m) { return m && m !== model; });
+        const alts = (P.getProperty('GEMINI_ALT') || 'gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.5-flash').split(',').map(function (x) { return x.trim(); }).filter(function (m) { return m && m !== model; });
         let last = err;
         delete req.generationConfig.thinkingConfig;
         for (let k = 0; k < alts.length && !j && Date.now() - START < 20000; k++) {
@@ -433,7 +433,7 @@ function probarFoto() {
   const gk = P.getProperty('GEMINI_API_KEY');
   if (gk) {
     const gm = [P.getProperty('GEMINI_MODEL') || 'gemini-flash-latest'].concat(
-      (P.getProperty('GEMINI_ALT') || 'gemini-flash-lite-latest,gemini-3.5-flash,gemini-2.5-flash,gemini-2.5-flash-lite').split(','));
+      (P.getProperty('GEMINI_ALT') || 'gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.5-flash').split(','));
     gm.forEach(function (m) {
       m = m.trim();
       probar('Gemini ' + m, function () {
