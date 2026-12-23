@@ -94,7 +94,7 @@ function doPost(e) {
         } catch (err) {
           const m = String(err && err.message || err);
           if (/^http_(429|5\d\d)/.test(m)) otra.push(ronda[i]);
-          fails.push(ronda[i] + ':' + m.slice(0, 80));
+          fails.push(ronda[i] + ':' + m.slice(0, 130));
         }
       }
       ronda = Date.now() - T0 < 35000 ? otra : [];
@@ -271,7 +271,7 @@ const PROVIDERS = {
     const url = 'https://api.groq.com/openai/v1/chat/completions', opt = { maxImgs: 3, max: 2000 }; // Groq acepta hasta 3 fotos
     const model = (vis ? P.getProperty('GROQ_MODEL_VIS') : P.getProperty('GROQ_MODEL')) || P.getProperty(slot) ||
                   (vis ? 'qwen/qwen3.8-27b' : 'openai/gpt-oss-120b');
-    try { return compat(url, key, model, job, opt); } catch (err) {
+    try { return groqCall(url, key, model, job, opt); } catch (err) {
       const gone = /^http_404|model_(not_found|decommissioned)|does not exist|decommissioned/i.test(err.message);
       const noImg = vis && /^http_400/.test(err.message) && /image|vision|multimodal|content must be a string/i.test(err.message);
       if (!gone && !noImg) throw err;
@@ -280,7 +280,7 @@ const PROVIDERS = {
       if (!cands.length) throw new Error(vis ? 'Groq hoy no tiene un modelo gratis que lea fotos' : err.message);
       let last = err;
       for (let k = 0; k < cands.length && k < 3; k++) {
-        try { const r = compat(url, key, cands[k], job, opt); P.setProperty(slot, cands[k]); return r; } catch (e2) { last = e2; }
+        try { const r = groqCall(url, key, cands[k], job, opt); P.setProperty(slot, cands[k]); return r; } catch (e2) { last = e2; }
       }
       throw last;
     }
@@ -289,14 +289,14 @@ const PROVIDERS = {
   openrouter: function (P, job) {
     const key = P.getProperty('OPENROUTER_API_KEY'); if (!key) return null;
     const vis = !!(job.imgs && job.imgs.length), slot = vis ? 'OPENROUTER_AUTO_VIS' : 'OPENROUTER_AUTO';
-    const url = 'https://openrouter.ai/api/v1/chat/completions', opt = { maxImgs: 3, max: 2000 };
+    const url = 'https://openrouter.ai/api/v1/chat/completions', opt = { maxImgs: 3, max: 2000, secs: 10 }, t0 = Date.now();
     const model = P.getProperty('OPENROUTER_MODEL') || P.getProperty(slot) || 'openrouter/free';
     try { return compat(url, key, model, job, opt); } catch (err) {
       if (/^http_(401|402)|sin_tiempo/.test(err.message)) throw err; // clave o tiempo: otro modelo no lo arregla
       // ese modelo gratis falló → probamos hasta 3 más de su lista y recordamos el que conteste
       const cands = openrouterPick(key, vis, model);
       let last = err;
-      for (let k = 0; k < cands.length && k < 3; k++) {
+      for (let k = 0; k < cands.length && k < 3 && Date.now() - t0 < 15000; k++) {
         try { const r = compat(url, key, cands[k], job, opt); P.setProperty(slot, cands[k]); r.model = cands[k]; return r; } catch (e2) { last = e2; }
       }
       throw last;
@@ -340,6 +340,21 @@ function groqModels(key) {
   if (r.getResponseCode() !== 200) return [];
   return (JSON.parse(r.getContentText()).data || []).filter(function (m) { return m.active !== false; }).map(function (m) { return m.id; });
 }
+/* El plan gratis de Groq limita los tokens por minuto (cuenta fotos + respuesta reservada):
+   si "no cabe", reintentamos con menos fotos y menos respuesta. */
+function groqCall(url, key, model, job, opt) {
+  const n = job.imgs ? job.imgs.length : 0, pasos = [opt];
+  if (n > 2) pasos.push({ maxImgs: 2, max: 1300 });
+  pasos.push({ maxImgs: 1, max: 900 });
+  let last;
+  for (let k = 0; k < pasos.length; k++) {
+    try { return compat(url, key, model, job, pasos[k]); } catch (err) {
+      last = err;
+      if (!/^http_413|too large/i.test(err.message)) throw err;
+    }
+  }
+  throw last;
+}
 function openrouterPick(key, vis, avoid) { // modelos gratis de OpenRouter, los más nuevos primero
   try {
     const r = UrlFetchApp.fetch('https://openrouter.ai/api/v1/models', { headers: { Authorization: 'Bearer ' + key }, muteHttpExceptions: true, timeoutSeconds: 8 });
@@ -371,7 +386,7 @@ function compat(url, key, model, job, opt) {
   const hasImg = !!(job.imgs && job.imgs.length);
   const req = { model: model, messages: [{ role: 'user', content: hasImg ? content : content[0].text }], temperature: 0.2, max_tokens: opt.max || (job.mode === 'photo' ? 900 : 1200) };
   if (job.mode === 'photo') req.response_format = { type: 'json_object' };
-  const raw = callRaw(url, { Authorization: 'Bearer ' + key, Accept: 'application/json' }, req);
+  const raw = callRaw(url, { Authorization: 'Bearer ' + key, Accept: 'application/json' }, req, opt.secs);
   let text, why = '';
   try {
     const j = JSON.parse(raw), ch = j.choices && j.choices[0];
@@ -386,14 +401,14 @@ function compat(url, key, model, job, opt) {
 }
 
 function errInfo(r) { // motivo corto que da la IA (sin datos personales) para poder diagnosticar
-  try { const j = JSON.parse(r.getContentText()); const e = j.error || j; return ' ' + String(e.message || e.code || e.status || '').slice(0, 90); } catch (x) { return ''; }
+  try { const j = JSON.parse(r.getContentText()); const e = j.error || j; return ' ' + String(e.message || e.code || e.status || '').replace(/ in organization `[^`]*`/g, '').replace(/ service tier `[^`]*`/g, '').slice(0, 170); } catch (x) { return ''; }
 }
 
 /* Google espera hasta 360 s por llamada si no se le pone tope: aquí máx. 24 s por IA y 60 s en total,
    así una IA colgada no impide que conteste la siguiente (la app corta a los 75 s). */
 const MAX_CALL = 24, MAX_TOTAL = 60;
-function post(url, headers, payload) {
-  const secs = Math.min(MAX_CALL, Math.floor(MAX_TOTAL - (Date.now() - START) / 1000));
+function post(url, headers, payload, tope) {
+  const secs = Math.min(tope || MAX_CALL, Math.floor(MAX_TOTAL - (Date.now() - START) / 1000));
   if (secs < 4) throw new Error('sin_tiempo');
   const t0 = Date.now();
   try {
@@ -404,8 +419,8 @@ function post(url, headers, payload) {
   }
 }
 
-function callRaw(url, headers, payload) {
-  const r = post(url, headers, payload);
+function callRaw(url, headers, payload, tope) {
+  const r = post(url, headers, payload, tope);
   const code = r.getResponseCode();
   if (code !== 200) throw new Error('http_' + code + errInfo(r));
   return r.getContentText();
@@ -453,7 +468,7 @@ function probarFoto() {
       Logger.log('✅ ' + nombre + ' → ' + r.name + ' · ' + r.kcal + ' kcal · P' + r.protein + ' C' + r.carbs + ' G' + r.fat + (r.model ? ' · ' + r.model : '') + ' (' + s + ' s)');
       ok.push(nombre + ' ' + s + ' s');
     } catch (e) {
-      Logger.log('❌ ' + nombre + ' → ' + String(e && e.message || e).slice(0, 140) + ' (' + ((Date.now() - t0) / 1000).toFixed(1) + ' s)');
+      Logger.log('❌ ' + nombre + ' → ' + String(e && e.message || e).slice(0, 180) + ' (' + ((Date.now() - t0) / 1000).toFixed(1) + ' s)');
     }
   }
   const gk = P.getProperty('GEMINI_API_KEY');
@@ -476,7 +491,7 @@ function probarFoto() {
   if (qk) {
     const cur = P.getProperty('GROQ_MODEL_VIS') || P.getProperty('GROQ_MODEL_AUTO_VIS') || 'qwen/qwen3.8-27b';
     [cur].concat(groqPick(qk, true, cur)).slice(0, 5).forEach(function (m) {
-      probar('Groq ' + m, function () { return compat('https://api.groq.com/openai/v1/chat/completions', qk, m, job, { maxImgs: 3, max: 2000 }); });
+      probar('Groq ' + m, function () { return groqCall('https://api.groq.com/openai/v1/chat/completions', qk, m, job, { maxImgs: 3, max: 2000 }); });
     });
   } else Logger.log('— Groq: sin clave');
   if (P.getProperty('OPENROUTER_API_KEY')) probar('OpenRouter', function () { return PROVIDERS.openrouter(P, job); });
