@@ -461,3 +461,27 @@ function probarFoto() {
   } else Logger.log('— GitHub: sin clave');
   Logger.log('Funcionan: ' + (ok.length ? ok.join(' · ') : 'ninguno'));
 }
+
+/* ---------- Lista los modelos que ven tus claves (ejecútala desde el editor; no gasta cuota de IA) ---------- */
+function verModelos() {
+  const P = PropertiesService.getScriptProperties();
+  function lista(nombre, prop, url, headers, leer) {
+    const key = P.getProperty(prop);
+    if (!key) { Logger.log('— ' + nombre + ': sin clave'); return; }
+    try {
+      const r = UrlFetchApp.fetch(url, { headers: headers(key), muteHttpExceptions: true, timeoutSeconds: 20 });
+      if (r.getResponseCode() !== 200) throw new Error('http_' + r.getResponseCode() + errInfo(r));
+      const ids = leer(JSON.parse(r.getContentText())).sort();
+      Logger.log(nombre + ' (' + ids.length + '):\n' + ids.join('\n'));
+    } catch (e) { Logger.log('❌ ' + nombre + ' → ' + String(e && e.message || e).slice(0, 140)); }
+  }
+  lista('Gemini', 'GEMINI_API_KEY', 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000',
+    function (k) { return { 'x-goog-api-key': k }; },
+    function (j) { return (j.models || []).filter(function (m) { return (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0; }).map(function (m) { return m.name.replace('models/', ''); }); });
+  lista('Groq', 'GROQ_API_KEY', 'https://api.groq.com/openai/v1/models',
+    function (k) { return { Authorization: 'Bearer ' + k }; },
+    function (j) { return (j.data || []).filter(function (m) { return m.active !== false; }).map(function (m) { return m.id; }); });
+  lista('GitHub', 'GITHUB_TOKEN', 'https://models.github.ai/catalog/models',
+    function (k) { return { Authorization: 'Bearer ' + k, Accept: 'application/json' }; },
+    function (j) { return (Array.isArray(j) ? j : j.data || []).map(function (m) { return m.id + ((m.supported_input_modalities || []).indexOf('image') >= 0 ? ' · 📷 lee fotos' : ''); }); });
+}
