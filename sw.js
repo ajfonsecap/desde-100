@@ -1,6 +1,6 @@
 /* Desde 100 — service worker: funciona sin conexión.
    Sube el número de VERSION cada vez que cambies index.html para forzar la actualización. */
-const VERSION = 'desde100-v35';
+const VERSION = 'desde100-v36';
 const SHELL = [
   './',
   './index.html',
