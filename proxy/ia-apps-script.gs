@@ -17,7 +17,7 @@
  *   AI_ORDER_TEXT      opcional · orden sin fotos (preguntas, descripciones). Por defecto "groq,gemini,openrouter,openai,claude" (Groq es el más rápido)
  *   GEMINI_THINKING    opcional · sin valor = razonamiento normal de Gemini; "low" = más rápido; "high" = más preciso y más lento
  *   GROQ_MODEL_VIS     opcional · modelo de Groq para fotos (por defecto qwen/qwen3.8-27b; si deja de existir busca otro solo)
- *   GEMINI_ALT         opcional · modelos de Gemini de reserva si el principal está saturado (por defecto gemini-3.1-flash-lite, gemini-flash-latest)
+ *   GEMINI_ALT         opcional · modelos de Gemini de reserva si el principal está saturado (por defecto gemini-3.1-flash-lite)
  *   GEMINI_MODEL       opcional · por defecto "gemini-3.5-flash-lite"
  *   GROQ_MODEL         opcional · modelo de Groq para texto (por defecto openai/gpt-oss-120b)
  *   OPENROUTER_MODEL   opcional · por defecto "openrouter/free" (elige solo un modelo gratis que lea fotos)
@@ -251,7 +251,7 @@ const PROVIDERS = {
         delete req.generationConfig.thinkingConfig; P.setProperty('GEMINI_THINKING', 'off');
         j = call(url, { 'x-goog-api-key': key }, req);
       } else if (/^http_(429|500|503|504)/.test(err.message)) { // "alta demanda": probamos otros modelos de Gemini
-        const alts = (P.getProperty('GEMINI_ALT') || 'gemini-3.1-flash-lite,gemini-flash-latest').split(',').map(function (x) { return x.trim(); }).filter(function (m) { return m && m !== model; });
+        const alts = (P.getProperty('GEMINI_ALT') || 'gemini-3.1-flash-lite').split(',').map(function (x) { return x.trim(); }).filter(function (m) { return m && m !== model; });
         let last = err;
         delete req.generationConfig.thinkingConfig;
         for (let k = 0; k < alts.length && !j && Date.now() - START < 20000; k++) {
@@ -288,7 +288,19 @@ const PROVIDERS = {
 
   openrouter: function (P, job) {
     const key = P.getProperty('OPENROUTER_API_KEY'); if (!key) return null;
-    return compat('https://openrouter.ai/api/v1/chat/completions', key, P.getProperty('OPENROUTER_MODEL') || 'openrouter/free', job, { maxImgs: 3, max: 2000 });
+    const vis = !!(job.imgs && job.imgs.length), slot = vis ? 'OPENROUTER_AUTO_VIS' : 'OPENROUTER_AUTO';
+    const url = 'https://openrouter.ai/api/v1/chat/completions', opt = { maxImgs: 3, max: 2000 };
+    const model = P.getProperty('OPENROUTER_MODEL') || P.getProperty(slot) || 'openrouter/free';
+    try { return compat(url, key, model, job, opt); } catch (err) {
+      if (/^http_(401|402)|sin_tiempo/.test(err.message)) throw err; // clave o tiempo: otro modelo no lo arregla
+      // ese modelo gratis falló → probamos hasta 3 más de su lista y recordamos el que conteste
+      const cands = openrouterPick(key, vis, model);
+      let last = err;
+      for (let k = 0; k < cands.length && k < 3; k++) {
+        try { const r = compat(url, key, cands[k], job, opt); P.setProperty(slot, cands[k]); r.model = cands[k]; return r; } catch (e2) { last = e2; }
+      }
+      throw last;
+    }
   },
 
   openai: function (P, job) {
@@ -327,6 +339,17 @@ function groqModels(key) {
   const r = UrlFetchApp.fetch('https://api.groq.com/openai/v1/models', { headers: { Authorization: 'Bearer ' + key }, muteHttpExceptions: true, timeoutSeconds: 8 });
   if (r.getResponseCode() !== 200) return [];
   return (JSON.parse(r.getContentText()).data || []).filter(function (m) { return m.active !== false; }).map(function (m) { return m.id; });
+}
+function openrouterPick(key, vis, avoid) { // modelos gratis de OpenRouter, los más nuevos primero
+  try {
+    const r = UrlFetchApp.fetch('https://openrouter.ai/api/v1/models', { headers: { Authorization: 'Bearer ' + key }, muteHttpExceptions: true, timeoutSeconds: 8 });
+    if (r.getResponseCode() !== 200) return [];
+    return (JSON.parse(r.getContentText()).data || []).filter(function (m) {
+      const a = m.architecture || {}, sal = a.output_modalities || ['text'];
+      return /:free$/.test(m.id) && m.id !== avoid && !/guard|safety|embed/i.test(m.id) && sal.length === 1 && sal[0] === 'text' &&
+        (!vis || (a.input_modalities || []).indexOf('image') >= 0);
+    }).sort(function (x, y) { return (y.created || 0) - (x.created || 0); }).map(function (m) { return m.id; });
+  } catch (e) { return []; }
 }
 function groqPick(key, vis, avoid) { // lista ordenada de candidatos
   const ids = groqModels(key).filter(function (id) { return id !== avoid && !/whisper|tts|guard|playai|orpheus|compound|embed/i.test(id); });
@@ -427,7 +450,7 @@ function probarFoto() {
     const t0 = Date.now(); START = t0;
     try {
       const r = fn(); const s = ((Date.now() - t0) / 1000).toFixed(1);
-      Logger.log('✅ ' + nombre + ' → ' + r.name + ' · ' + r.kcal + ' kcal · P' + r.protein + ' C' + r.carbs + ' G' + r.fat + ' (' + s + ' s)');
+      Logger.log('✅ ' + nombre + ' → ' + r.name + ' · ' + r.kcal + ' kcal · P' + r.protein + ' C' + r.carbs + ' G' + r.fat + (r.model ? ' · ' + r.model : '') + ' (' + s + ' s)');
       ok.push(nombre + ' ' + s + ' s');
     } catch (e) {
       Logger.log('❌ ' + nombre + ' → ' + String(e && e.message || e).slice(0, 140) + ' (' + ((Date.now() - t0) / 1000).toFixed(1) + ' s)');
@@ -436,7 +459,7 @@ function probarFoto() {
   const gk = P.getProperty('GEMINI_API_KEY');
   if (gk) {
     const gm = [P.getProperty('GEMINI_MODEL') || 'gemini-3.5-flash-lite'].concat(
-      (P.getProperty('GEMINI_ALT') || 'gemini-3.1-flash-lite,gemini-flash-latest').split(','));
+      (P.getProperty('GEMINI_ALT') || 'gemini-3.1-flash-lite').split(','));
     gm.forEach(function (m) {
       m = m.trim();
       probar('Gemini ' + m, function () {
