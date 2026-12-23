@@ -3,23 +3,27 @@
  *
  * Recibe la foto del plato (o una pregunta escrita) y la envía a tus IAs EN ORDEN:
  * si la primera falla o se quedó sin cuota, prueba la siguiente.
- * Orden por defecto: Gemini → Groq → OpenRouter (las tres con plan gratis) → OpenAI → Claude (de pago).
+ * Orden por defecto: Gemini → Groq → Z.ai → Cohere → OpenRouter (con plan gratis) → OpenAI → Claude (de pago).
  *
  * Propiedades del script (Configuración del proyecto → Propiedades del script).
  * Solo guarda las claves de las IAs que tengas; las que falten se saltan.
  *   APP_TOKEN          obligatoria · contraseña larga inventada por ti; la misma va en la app
  *   GEMINI_API_KEY     clave de Google AI Studio
  *   GROQ_API_KEY       clave gratis de console.groq.com
+ *   ZAI_API_KEY        clave gratis de z.ai (usa GLM-4.6V-Flash, gratis y lee fotos)
+ *   COHERE_API_KEY     clave de prueba gratis de dashboard.cohere.com (uso personal, unas 1.000 llamadas al mes)
  *   OPENROUTER_API_KEY clave gratis de openrouter.ai/keys (sin tarjeta)
  *   OPENAI_API_KEY     clave de platform.openai.com
  *   ANTHROPIC_API_KEY  clave de console.anthropic.com
- *   AI_ORDER           opcional · orden con fotos. Por defecto "gemini,groq,openrouter,openai,claude"
- *   AI_ORDER_TEXT      opcional · orden sin fotos (preguntas, descripciones). Por defecto "groq,gemini,openrouter,openai,claude" (Groq es el más rápido)
+ *   AI_ORDER           opcional · orden con fotos. Por defecto "gemini,groq,zai,cohere,openrouter,openai,claude"
+ *   AI_ORDER_TEXT      opcional · orden sin fotos (preguntas, descripciones). Por defecto "groq,gemini,zai,cohere,openrouter,openai,claude" (Groq es el más rápido)
  *   GEMINI_THINKING    opcional · sin valor = razonamiento normal de Gemini; "low" = más rápido; "high" = más preciso y más lento
  *   GROQ_MODEL_VIS     opcional · modelo de Groq para fotos (por defecto qwen/qwen3.8-27b; si deja de existir busca otro solo)
  *   GEMINI_ALT         opcional · modelos de Gemini de reserva si el principal está saturado (por defecto gemini-3.1-flash-lite)
  *   GEMINI_MODEL       opcional · por defecto "gemini-3.5-flash-lite"
  *   GROQ_MODEL         opcional · modelo de Groq para texto (por defecto openai/gpt-oss-120b)
+ *   ZAI_MODEL          opcional · por defecto "glm-4.6v-flash"
+ *   COHERE_MODEL       opcional · por defecto "command-a-vision-07-2025"
  *   OPENROUTER_MODEL   opcional · por defecto "openrouter/free" (elige solo un modelo gratis que lea fotos)
  *   OPENAI_MODEL       opcional · por defecto "gpt-4o-mini" (económico con visión; cámbialo si OpenAI lo retira)
  *   CLAUDE_MODEL       opcional · por defecto "claude-sonnet-5-5" (buen equilibrio precio/visión)
@@ -76,8 +80,8 @@ function doPost(e) {
     if (job.error) return out(job);
 
     const vis = !!(job.imgs && job.imgs.length);
-    const order = (vis ? (P.getProperty('AI_ORDER') || 'gemini,groq,openrouter,openai,claude')
-                       : (P.getProperty('AI_ORDER_TEXT') || 'groq,gemini,openrouter,openai,claude')).split(',').map(function (x) { return x.trim(); });
+    const order = (vis ? (P.getProperty('AI_ORDER') || 'gemini,groq,zai,cohere,openrouter,openai,claude')
+                       : (P.getProperty('AI_ORDER_TEXT') || 'groq,gemini,zai,cohere,openrouter,openai,claude')).split(',').map(function (x) { return x.trim(); });
     const fails = [], T0 = Date.now(); START = T0;
     // 2ª vuelta: solo las IAs que fallaron por saturación (429/5xx) y solo si queda tiempo
     let ronda = order;
@@ -286,6 +290,21 @@ const PROVIDERS = {
     }
   },
 
+  zai: function (P, job) {
+    const key = P.getProperty('ZAI_API_KEY'); if (!key) return null;
+    const url = 'https://api.z.ai/api/paas/v4/chat/completions', model = P.getProperty('ZAI_MODEL') || 'glm-4.6v-flash';
+    const opt = { maxImgs: 3, max: 2000, secs: 20, noFormat: true, extra: { thinking: { type: 'disabled' } } };
+    try { return compat(url, key, model, job, opt); } catch (err) {
+      if (!job.imgs || !job.imgs.length || !/^http_400/.test(err.message)) throw err;
+      opt.b64 = true; return compat(url, key, model, job, opt); // algunas versiones piden la foto en base64 sin prefijo
+    }
+  },
+
+  cohere: function (P, job) {
+    const key = P.getProperty('COHERE_API_KEY'); if (!key) return null;
+    return compat('https://api.cohere.com/v2/chat', key, P.getProperty('COHERE_MODEL') || 'command-a-vision-07-2025', job, { maxImgs: 3, max: 1500, secs: 20, noFormat: true });
+  },
+
   openrouter: function (P, job) {
     const key = P.getProperty('OPENROUTER_API_KEY'); if (!key) return null;
     const vis = !!(job.imgs && job.imgs.length), slot = vis ? 'OPENROUTER_AUTO_VIS' : 'OPENROUTER_AUTO';
@@ -382,19 +401,20 @@ const JSON_HINT = ' Responde SOLO con un objeto JSON válido (sin texto alrededo
 function compat(url, key, model, job, opt) {
   opt = opt || {};
   const content = [{ type: 'text', text: job.text + (job.mode === 'photo' ? JSON_HINT : '') }];
-  if (job.imgs) job.imgs.slice(0, opt.maxImgs || 5).forEach(function (im) { const iu = { url: im.dataUrl }; if (opt.detail) iu.detail = opt.detail; content.push({ type: 'image_url', image_url: iu }); });
+  if (job.imgs) job.imgs.slice(0, opt.maxImgs || 5).forEach(function (im) { const iu = { url: opt.b64 ? im.b64 : im.dataUrl }; if (opt.detail) iu.detail = opt.detail; content.push({ type: 'image_url', image_url: iu }); });
   const hasImg = !!(job.imgs && job.imgs.length);
   const req = { model: model, messages: [{ role: 'user', content: hasImg ? content : content[0].text }], temperature: 0.2, max_tokens: opt.max || (job.mode === 'photo' ? 900 : 1200) };
-  if (job.mode === 'photo') req.response_format = { type: 'json_object' };
+  if (opt.extra) Object.keys(opt.extra).forEach(function (k) { req[k] = opt.extra[k]; });
+  if (job.mode === 'photo' && !opt.noFormat) req.response_format = { type: 'json_object' };
   const raw = callRaw(url, { Authorization: 'Bearer ' + key, Accept: 'application/json' }, req, opt.secs);
   let text, why = '';
   try {
     const j = JSON.parse(raw), ch = j.choices && j.choices[0];
-    text = ch && ch.message ? ch.message.content : '';
+    text = ch && ch.message ? ch.message.content : (j.message && j.message.content) || ''; // Cohere no usa "choices"
     why = ch ? (ch.finish_reason || '') : String((j.error && j.error.message) || '').slice(0, 60);
   } catch (e) { why = 'no es una respuesta de IA'; }
   if (Array.isArray(text)) text = text.map(function (p) { return p.text || ''; }).join('');
-  text = String(text || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim(); // algunos modelos incluyen su razonamiento
+  text = String(text || '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(/<\|(begin|end)_of_box\|>/g, '').trim(); // algunos modelos incluyen su razonamiento
   if (job.mode === 'photo') { const m = String(text || '').match(/\{[\s\S]*\}/); text = m ? m[0] : ''; }
   if (!text) throw new Error('sin_respuesta' + (why ? ' (' + why + ')' : ''));
   return finish(job, text);
@@ -442,7 +462,7 @@ function finish(job, text) {
 /* ---------- Ejecútala desde el editor para autorizar y comprobar tus claves ---------- */
 function probarClaves() {
   const P = PropertiesService.getScriptProperties();
-  ['gemini', 'groq', 'openrouter', 'openai', 'claude'].forEach(function (k) {
+  ['gemini', 'groq', 'zai', 'cohere', 'openrouter', 'openai', 'claude'].forEach(function (k) {
     try {
       const t0 = Date.now(); START = t0;
       const r = PROVIDERS[k](P, { mode: 'ask', text: 'Responde solo: OK' });
@@ -494,8 +514,10 @@ function probarFoto() {
       probar('Groq ' + m, function () { return groqCall('https://api.groq.com/openai/v1/chat/completions', qk, m, job, { maxImgs: 3, max: 2000 }); });
     });
   } else Logger.log('— Groq: sin clave');
-  if (P.getProperty('OPENROUTER_API_KEY')) probar('OpenRouter', function () { return PROVIDERS.openrouter(P, job); });
-  else Logger.log('— OpenRouter: sin clave');
+  [['Z.ai', 'zai', 'ZAI_API_KEY'], ['Cohere', 'cohere', 'COHERE_API_KEY'], ['OpenRouter', 'openrouter', 'OPENROUTER_API_KEY']].forEach(function (x) {
+    if (P.getProperty(x[2])) probar(x[0], function () { return PROVIDERS[x[1]](P, job); });
+    else Logger.log('— ' + x[0] + ': sin clave (se salta)');
+  });
   Logger.log('Funcionan: ' + (ok.length ? ok.join(' · ') : 'ninguno'));
 }
 
