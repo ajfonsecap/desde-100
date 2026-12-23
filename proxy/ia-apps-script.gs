@@ -17,7 +17,7 @@
  *   AI_ORDER_TEXT      opcional · orden sin fotos (preguntas, descripciones). Por defecto "groq,gemini,github,openai,claude" (Groq es el más rápido)
  *   GEMINI_THINKING    opcional · sin valor = razonamiento normal de Gemini; "low" = más rápido; "high" = más preciso y más lento
  *   GROQ_MODEL_VIS     opcional · modelo de Groq para fotos (por defecto qwen/qwen3.6-27b; si deja de existir busca otro solo)
- *   GEMINI_ALT         opcional · modelos de Gemini de reserva si el principal está saturado (por defecto gemini-flash-lite-latest, 2.5-flash, 2.5-flash-lite, 2.0-flash)
+ *   GEMINI_ALT         opcional · modelos de Gemini de reserva si el principal está saturado (por defecto gemini-flash-lite-latest, 3.5-flash, 2.5-flash, 2.5-flash-lite)
  *   GEMINI_MODEL       opcional · por defecto "gemini-flash-latest"
  *   GROQ_MODEL         opcional · por defecto "meta-llama/llama-4-scout-17b-16e-instruct" (con visión)
  *   GITHUB_MODEL       opcional · por defecto "openai/gpt-4o-mini"
@@ -82,7 +82,6 @@ function doPost(e) {
     for (let i = 0; i < order.length; i++) {
       const fn = PROVIDERS[order[i]];
       if (!fn) continue;
-      if (Date.now() - T0 > 40000) { fails.push(order[i] + ':sin_tiempo'); continue; } // el iPhone corta a los ~60 s
       try {
         const r = fn(P, job);
         if (r) { r.provider = order[i]; r.ms = Date.now() - T0; if (fails.length) r.fallbacks = fails; return out(r); }
@@ -243,10 +242,10 @@ const PROVIDERS = {
         delete req.generationConfig.thinkingConfig; P.setProperty('GEMINI_THINKING', 'off');
         j = call(url, { 'x-goog-api-key': key }, req);
       } else if (/^http_(429|500|503|504)/.test(err.message)) { // "alta demanda": probamos otros modelos de Gemini
-        const alts = (P.getProperty('GEMINI_ALT') || 'gemini-flash-lite-latest,gemini-2.5-flash,gemini-2.5-flash-lite,gemini-2.0-flash').split(',').map(function (x) { return x.trim(); }).filter(function (m) { return m && m !== model; });
+        const alts = (P.getProperty('GEMINI_ALT') || 'gemini-flash-lite-latest,gemini-3.5-flash,gemini-2.5-flash,gemini-2.5-flash-lite').split(',').map(function (x) { return x.trim(); }).filter(function (m) { return m && m !== model; });
         let last = err;
         delete req.generationConfig.thinkingConfig;
-        for (let k = 0; k < alts.length && !j && Date.now() - START < 30000; k++) {
+        for (let k = 0; k < alts.length && !j && Date.now() - START < 20000; k++) {
           try { j = call(urlOf(alts[k]), { 'x-goog-api-key': key }, req); } catch (e2) { last = e2; }
         }
         if (!j) throw last;
@@ -260,7 +259,7 @@ const PROVIDERS = {
   groq: function (P, job) {
     const key = P.getProperty('GROQ_API_KEY'); if (!key) return null;
     const vis = !!(job.imgs && job.imgs.length), slot = vis ? 'GROQ_MODEL_AUTO_VIS' : 'GROQ_MODEL_AUTO';
-    const url = 'https://api.groq.com/openai/v1/chat/completions', opt = { maxImgs: 3 }; // Groq acepta hasta 3 fotos
+    const url = 'https://api.groq.com/openai/v1/chat/completions', opt = { maxImgs: 3, max: 2000 }; // Groq acepta hasta 3 fotos
     const model = (vis ? P.getProperty('GROQ_MODEL_VIS') : P.getProperty('GROQ_MODEL')) || P.getProperty(slot) ||
                   (vis ? 'qwen/qwen3.6-27b' : 'openai/gpt-oss-120b');
     try { return compat(url, key, model, job, opt); } catch (err) {
@@ -271,7 +270,7 @@ const PROVIDERS = {
       const cands = groqPick(key, vis, model);
       if (!cands.length) throw new Error(vis ? 'Groq hoy no tiene un modelo gratis que lea fotos' : err.message);
       let last = err;
-      for (let k = 0; k < cands.length && k < 3 && Date.now() - START < 30000; k++) {
+      for (let k = 0; k < cands.length && k < 3; k++) {
         try { const r = compat(url, key, cands[k], job, opt); P.setProperty(slot, cands[k]); return r; } catch (e2) { last = e2; }
       }
       throw last;
@@ -323,7 +322,7 @@ const PROVIDERS = {
 };
 
 function groqModels(key) {
-  const r = UrlFetchApp.fetch('https://api.groq.com/openai/v1/models', { headers: { Authorization: 'Bearer ' + key }, muteHttpExceptions: true });
+  const r = UrlFetchApp.fetch('https://api.groq.com/openai/v1/models', { headers: { Authorization: 'Bearer ' + key }, muteHttpExceptions: true, timeoutSeconds: 8 });
   if (r.getResponseCode() !== 200) return [];
   return (JSON.parse(r.getContentText()).data || []).filter(function (m) { return m.active !== false; }).map(function (m) { return m.id; });
 }
@@ -345,7 +344,7 @@ function compat(url, key, model, job, opt) {
   const content = [{ type: 'text', text: job.text + (job.mode === 'photo' ? JSON_HINT : '') }];
   if (job.imgs) job.imgs.slice(0, opt.maxImgs || 5).forEach(function (im) { const iu = { url: im.dataUrl }; if (opt.detail) iu.detail = opt.detail; content.push({ type: 'image_url', image_url: iu }); });
   const hasImg = !!(job.imgs && job.imgs.length);
-  const req = { model: model, messages: [{ role: 'user', content: hasImg ? content : content[0].text }], temperature: 0.2, max_tokens: job.mode === 'photo' ? 900 : 1200 };
+  const req = { model: model, messages: [{ role: 'user', content: hasImg ? content : content[0].text }], temperature: 0.2, max_tokens: opt.max || (job.mode === 'photo' ? 900 : 1200) };
   if (job.mode === 'photo') req.response_format = { type: 'json_object' };
   const raw = callRaw(url, { Authorization: 'Bearer ' + key, Accept: 'application/json' }, req);
   let text, why = '';
@@ -364,15 +363,30 @@ function errInfo(r) { // motivo corto que da la IA (sin datos personales) para p
   try { const j = JSON.parse(r.getContentText()); const e = j.error || j; return ' ' + String(e.message || e.code || e.status || '').slice(0, 90); } catch (x) { return ''; }
 }
 
+/* Google espera hasta 360 s por llamada si no se le pone tope: aquí máx. 24 s por IA y 60 s en total,
+   así una IA colgada no impide que conteste la siguiente (la app corta a los 75 s). */
+const MAX_CALL = 24, MAX_TOTAL = 60;
+function post(url, headers, payload) {
+  const secs = Math.min(MAX_CALL, Math.floor(MAX_TOTAL - (Date.now() - START) / 1000));
+  if (secs < 4) throw new Error('sin_tiempo');
+  const t0 = Date.now();
+  try {
+    return UrlFetchApp.fetch(url, { method: 'post', contentType: 'application/json', headers: headers, payload: JSON.stringify(payload), muteHttpExceptions: true, timeoutSeconds: secs });
+  } catch (err) {
+    if (Date.now() - t0 > (secs - 2) * 1000) throw new Error('tardó más de ' + secs + ' s');
+    throw err;
+  }
+}
+
 function callRaw(url, headers, payload) {
-  const r = UrlFetchApp.fetch(url, { method: 'post', contentType: 'application/json', headers: headers, payload: JSON.stringify(payload), muteHttpExceptions: true });
+  const r = post(url, headers, payload);
   const code = r.getResponseCode();
   if (code !== 200) throw new Error('http_' + code + errInfo(r));
   return r.getContentText();
 }
 
 function call(url, headers, payload) {
-  const r = UrlFetchApp.fetch(url, { method: 'post', contentType: 'application/json', headers: headers, payload: JSON.stringify(payload), muteHttpExceptions: true });
+  const r = post(url, headers, payload);
   const code = r.getResponseCode();
   if (code !== 200) throw new Error('http_' + code + errInfo(r)); // 429 = sin cuota → se prueba la siguiente IA
   return JSON.parse(r.getContentText());
@@ -389,7 +403,7 @@ function probarClaves() {
   const P = PropertiesService.getScriptProperties();
   ['gemini', 'groq', 'github', 'openai', 'claude'].forEach(function (k) {
     try {
-      const t0 = Date.now();
+      const t0 = Date.now(); START = t0;
       const r = PROVIDERS[k](P, { mode: 'ask', text: 'Responde solo: OK' });
       Logger.log(k + ': ' + (r ? 'OK → ' + r.answer.slice(0, 40) + ' (' + ((Date.now() - t0) / 1000).toFixed(1) + ' s)' : 'sin clave (se salta)'));
     } catch (err) {
@@ -419,7 +433,7 @@ function probarFoto() {
   const gk = P.getProperty('GEMINI_API_KEY');
   if (gk) {
     const gm = [P.getProperty('GEMINI_MODEL') || 'gemini-flash-latest'].concat(
-      (P.getProperty('GEMINI_ALT') || 'gemini-flash-lite-latest,gemini-2.5-flash,gemini-2.5-flash-lite,gemini-2.0-flash').split(','));
+      (P.getProperty('GEMINI_ALT') || 'gemini-flash-lite-latest,gemini-3.5-flash,gemini-2.5-flash,gemini-2.5-flash-lite').split(','));
     gm.forEach(function (m) {
       m = m.trim();
       probar('Gemini ' + m, function () {
@@ -436,7 +450,7 @@ function probarFoto() {
   if (qk) {
     const cur = P.getProperty('GROQ_MODEL_VIS') || P.getProperty('GROQ_MODEL_AUTO_VIS') || 'qwen/qwen3.6-27b';
     [cur].concat(groqPick(qk, true, cur)).slice(0, 5).forEach(function (m) {
-      probar('Groq ' + m, function () { return compat('https://api.groq.com/openai/v1/chat/completions', qk, m, job, { maxImgs: 3 }); });
+      probar('Groq ' + m, function () { return compat('https://api.groq.com/openai/v1/chat/completions', qk, m, job, { maxImgs: 3, max: 2000 }); });
     });
   } else Logger.log('— Groq: sin clave');
   const hk = P.getProperty('GITHUB_TOKEN');
