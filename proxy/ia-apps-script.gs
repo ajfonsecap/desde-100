@@ -161,19 +161,32 @@ function bandPush(P, b) {
   if (sv.length !== sd.length) avisos.push('pasos: ' + sv.length + ' valores y ' + sd.length + ' fechas');
   else sv.forEach(function (v, i) { const n = bandInt(v), d = bandDate(sd[i]); if (!d) { if (!i) avisos.push('la fecha de los pasos no está en ISO 8601'); return; } if (n !== null) sum[d.day] = (sum[d.day] || 0) + n; });
   Object.keys(sum).forEach(function (d) { if (sum[d] > 0 && sum[d] < 100000) { day(d).steps = Math.max(all[d].steps || 0, sum[d]); guardado.pasos = all[d].steps; } });
-  // Sueño: cada tramo va al día en que te despiertas (lo que termina después de las 18:00 cuenta para mañana)
-  const v = bandLines(b.sleep_v), a = bandLines(b.sleep_s), z = bandLines(b.sleep_e), N = {};
+  // Sueño: se agrupa en bloques (huecos de más de 90 min los separan). Siesta = empieza entre las 10:00 y las 19:59 y dura menos de 3 h.
+  // La noche va al día en que te despiertas (si termina después de las 18:00 cuenta para mañana); la siesta, a su propio día.
+  const v = bandLines(b.sleep_v), a = bandLines(b.sleep_s), z = bandLines(b.sleep_e), N = {}, siesta = {}, tramos = [], bloques = [];
   if (v.length !== a.length || v.length !== z.length) avisos.push('sueño: ' + v.length + ' fases, ' + a.length + ' inicios y ' + z.length + ' finales');
   else v.forEach(function (f, i) {
     const x = bandDate(a[i]), y = bandDate(z[i]);
     if (!x || !y) { if (!i) avisos.push('las fechas del sueño no están en ISO 8601'); return; }
     if (y.ms <= x.ms || y.ms - x.ms > 16 * 36e5) return;
     const k = /awake|despiert|vigilia/i.test(f) ? 'awake' : /in ?bed|en (la )?cama/i.test(f) ? null : /deep|profund/i.test(f) ? 'deep' : /rem/i.test(f) ? 'rem' : /core|light|liger|esencial|básic|principal/i.test(f) ? 'core' : 'otro';
-    if (!k) return;
-    const d = y.h >= 18 ? new Date(Date.parse(y.day + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10) : y.day;
-    const n = N[d] || (N[d] = { all: [], deep: [], rem: [], core: [], awake: [], otro: [] });
-    n[k].push([x.ms, y.ms]); if (k !== 'awake') n.all.push([x.ms, y.ms]);
+    if (k) tramos.push([x.ms, y.ms, k]);
   });
+  tramos.sort(function (x, y) { return x[0] - y[0]; }).forEach(function (q) {
+    let g = bloques[bloques.length - 1];
+    if (!g || q[0] - g.fin > 90 * 6e4) bloques.push(g = { fin: q[1], l: [] });
+    g.l.push(q); g.fin = Math.max(g.fin, q[1]);
+  });
+  bloques.forEach(function (g) {
+    const zz = g.l.filter(function (q) { return q[2] !== 'awake'; }); if (!zz.length) return;
+    const ini = new Date(zz[0][0]).getUTCHours(), fin = Math.max.apply(null, zz.map(function (q) { return q[1]; })), min = bandMin(zz.slice());
+    const dia = new Date(fin).toISOString().slice(0, 10);
+    if (ini >= 10 && ini < 20 && min < 180) { siesta[dia] = (siesta[dia] || 0) + min; return; }
+    const d = new Date(fin).getUTCHours() >= 18 ? new Date(Date.parse(dia + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10) : dia;
+    const n = N[d] || (N[d] = { all: [], deep: [], rem: [], core: [], awake: [], otro: [] });
+    g.l.forEach(function (q) { n[q[2]].push([q[0], q[1]]); if (q[2] !== 'awake') n.all.push([q[0], q[1]]); });
+  });
+  Object.keys(siesta).forEach(function (d) { if (siesta[d] < 10) return; day(d).nap = Math.max(all[d].nap || 0, siesta[d]); guardado.siesta_min = all[d].nap; });
   const hrs = bandLines(b.hr).map(bandInt).filter(function (n) { return n >= 30 && n <= 220; }).sort(function (x, y) { return x - y; });
   let ult = null;
   Object.keys(N).sort().forEach(function (d) {

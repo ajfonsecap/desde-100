@@ -598,7 +598,7 @@ const DEF_EQ={handle:2,bar:3,plates:[[1.25,4],[2.5,4],[5,4]],blue:3,blueN:3,ell:
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S||typeof S!=='object')S={};
-function norm(){S.logs=S.logs||{};S.start=S.start||today;S.height=S.height||177;S.body=S.body||[{d:today,w:100,c:107,init:1}];S.eq=S.eq||JSON.parse(JSON.stringify(DEF_EQ));S.meals=S.meals||[];S.goal=S.goal||{kcal:2300,p:150,c:220,f:75};S.api=S.api||{url:''};S.user=S.user||{name:''};S.ch=S.ch||{days:['lun','mie','vie']};S.gym=S.gym||{};S.nt=S.nt||{r:{},x:{}};S.steps=S.steps||{};S.stSrc=S.stSrc||{};S.sleep=S.sleep||{};[S.stSrc,S.sleep].forEach(o=>Object.keys(o).forEach(d=>{if(d<shiftDay(today,-60))delete o[d]}));Object.keys(S.steps).forEach(d=>{if(d<shiftDay(today,-60))delete S.steps[d]});if(S.goal.auto==null)S.goal.auto=true;if(S.goal.stepsAdd==null)S.goal.stepsAdd=true;if(S.goal.bmr>800&&!S.goal.bmrD){S.goal.bmrD=today;S.goal.bmrRef=compNow()}S.gymN=S.gymN||{};S.fav=S.fav||[];S.th=S.th||'light';S.tf=S.tf||[];if(S.eq.blue===1&&!S.eqMig){S.eq.blue=3}S.eqMig=1;if(S.body.length===1&&S.body[0].init&&S.body[0].w===100&&S.body[0].fat==null)S.body=[{d:'2026-12-07',w:102,c:107,fat:33,mus:29,init:1,src:'análisis del gimnasio'}]}
+function norm(){S.logs=S.logs||{};S.start=S.start||today;S.height=S.height||177;S.body=S.body||[{d:today,w:100,c:107,init:1}];S.eq=S.eq||JSON.parse(JSON.stringify(DEF_EQ));S.meals=S.meals||[];S.goal=S.goal||{kcal:2300,p:150,c:220,f:75};S.api=S.api||{url:''};S.user=S.user||{name:''};S.ch=S.ch||{days:['lun','mie','vie']};S.gym=S.gym||{};S.nt=S.nt||{r:{},x:{}};S.steps=S.steps||{};S.stSrc=S.stSrc||{};S.sleep=S.sleep||{};S.nap=S.nap||{};[S.stSrc,S.sleep,S.nap].forEach(o=>Object.keys(o).forEach(d=>{if(d<shiftDay(today,-60))delete o[d]}));Object.keys(S.steps).forEach(d=>{if(d<shiftDay(today,-60))delete S.steps[d]});if(S.goal.auto==null)S.goal.auto=true;if(S.goal.stepsAdd==null)S.goal.stepsAdd=true;if(S.goal.bmr>800&&!S.goal.bmrD){S.goal.bmrD=today;S.goal.bmrRef=compNow()}S.gymN=S.gymN||{};S.fav=S.fav||[];S.th=S.th||'light';S.tf=S.tf||[];if(S.eq.blue===1&&!S.eqMig){S.eq.blue=3}S.eqMig=1;if(S.body.length===1&&S.body[0].init&&S.body[0].w===100&&S.body[0].fat==null)S.body=[{d:'2026-12-07',w:102,c:107,fat:33,mus:29,init:1,src:'análisis del gimnasio'}]}
 norm();
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('No hay espacio para guardar. Borra fotos antiguas.')}};
 save();
@@ -794,6 +794,7 @@ async function scaleSync(force){
   Object.entries(j.band||{}).forEach(([d,b])=>{if(!/^\d{4}-\d\d-\d\d$/.test(d)||!b||d<shiftDay(today,-60))return;
    const manual=S.stSrc[d]==='m'||(S.steps[d]!=null&&!S.stSrc[d]);
    if(b.steps>0&&!manual&&S.steps[d]!==b.steps){S.steps[d]=b.steps;S.stSrc[d]='b';stc=1}
+   if(b.nap>0&&S.nap[d]!==b.nap){S.nap[d]=+b.nap;stc=1}
    if(b.sleep&&b.sleep.t>0){const n={...b.sleep,hr:b.hr||null};if(JSON.stringify(S.sleep[d])!==JSON.stringify(n)){S.sleep[d]=n;stc=1}}});
   if(stc&&!last){save();if(/^(INPUT|TEXTAREA)$/.test((document.activeElement||{}).tagName||''))return;if(R[view]&&!document.getElementById('sheet').classList.contains('on'))R[view]()}
    if(last){save();renderHdr();if(R[view]&&!document.getElementById('sheet').classList.contains('on'))R[view]();toast('Báscula: '+String(last.w).replace('.',',')+' kg'+(last.fat!=null?' · grasa '+String(last.fat).replace('.',',')+' %':'')+' importado')}
@@ -1010,7 +1011,7 @@ function coachTips(){
  const avg=days.length?Math.round(days.reduce((a,b)=>a+b,0)/days.length):null;
  if(!ms.length&&h>=14)L.push(['warn','nada','¿No has comido o no lo registraste?',`Si no has comido: no lo uses como "déficit extra". Tu déficit ya está en el objetivo (${G} kcal). Come ahora algo con proteína: 2–3 huevos con arepa, o pollo con arroz y ensalada.`]);
  else if(h>=19&&e<tmb*0.7)L.push(['warn','poco',`Hoy vas muy bajo: ${e} de ${G} kcal`,`Comer mucho menos que tu basal (${tmb}) hace perder músculo, baja tu energía y suele terminar en atracón. Cena completa: una palma de proteína, 1 puño de arroz o papa y verduras.`]);
- const sl=S.sleep[today],sa=sleepAvg();
+ const sn=S.sleep[today],sl=sn&&{t:sn.t+(S.nap[today]||0)},sa=sleepAvg();
  if(sl&&sl.t<300)L.push(['warn','sueno',`Dormiste poco: ${hm(sl.t)}`,`${trainDay?'Hoy entrena suave: una serie menos por ejercicio y sin llegar al límite, o cámbialo por movilidad si estás agotado. ':''}Dormir poco da más hambre y antojos: ten lista comida con proteína. Hoy procura acostarte antes y evita café desde la tarde.`]);
  else if(sl&&sl.t<390)L.push(['info','sueno',`Dormiste ${hm(sl.t)}`,`Te faltó un poco para las 7 h. ${trainDay?'Entrena normal, pero para si notas menos fuerza o técnica. ':''}Intenta acostarte 30–60 min antes hoy.`]);
  else if(sa!=null&&sa<390)L.push(['info','suenosem',`Tu promedio de sueño es ${hm(sa)}`,'Dormir 7 h o más ayuda a conservar músculo y controlar el hambre mientras bajas grasa. Empieza por acostarte a la misma hora.']);
@@ -1041,12 +1042,13 @@ function stepsCard(){
 const hm=m=>`${Math.floor(m/60)} h ${String(m%60).padStart(2,'0')} min`;
 function sleepAvg(){const L=[];for(let i=0;i<7;i++){const x=S.sleep[shiftDay(today,-i)];if(x)L.push(x.t)}return L.length>=3?Math.round(L.reduce((a,b)=>a+b,0)/L.length):null}
 function sleepCard(){
- const x=S.sleep[today],av=sleepAvg();if(!x&&!Object.keys(S.sleep).length)return '';
+ const x=S.sleep[today],av=sleepAvg(),np=S.nap[today];if(!x&&!np&&!Object.keys(S.sleep).length)return '';
+ if(!x&&np)return `<div class="card"><h3>Siesta de ${hm(np)}</h3><p class="mut" style="margin:0">La noche se cuenta aparte y aparece al día siguiente, cuando sincronices Mi Fitness.</p></div>`;
  if(!x)return `<div class="card"><h3>Tu sueño</h3><p class="mut" style="margin:0">Aún no llega la noche de hoy. Abre Mi Fitness, espera a que sincronice y vuelve.</p></div>`;
  const f=[['Profundo',x.deep],['REM',x.rem],['Ligero',x.core],['Despierto',x.awake]].filter(q=>q[1]>0);
  return `<div class="card"><div class="h2r"><h3 style="margin:0">Dormiste ${hm(x.t)}</h3><span class="pill">${esc(x.s)}–${esc(x.e)}</span></div>
  <div class="track" style="margin:10px 0 8px"><b style="width:${Math.min(100,Math.round(x.t/420*100))}%"></b></div>
- <p class="mut" style="margin:0">${f.length?f.map(q=>`${q[0]} ${hm(q[1])}`).join(' · ')+'. ':''}${x.hr?`Pulso en reposo ≈ ${+x.hr}. `:''}${av?`Promedio de la semana: ${hm(av)}. `:''}Meta: 7 h o más.</p></div>`;
+ <p class="mut" style="margin:0">${f.length?f.map(q=>`${q[0]} ${hm(q[1])}`).join(' · ')+'. ':''}${np?`Siesta: ${hm(np)}. `:''}${x.hr?`Pulso en reposo ≈ ${+x.hr}. `:''}${av?`Promedio de la semana: ${hm(av)}. `:''}Meta: 7 h o más.</p></div>`;
 }
 function retoCard(full){
  const r=retoStats();
