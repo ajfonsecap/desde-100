@@ -51,6 +51,19 @@ La IA estima la ración completa con un error típico de ±20–30 %. Mejora con
 ## Si cambias el código del script
 **Implementar → Gestionar implementaciones → editar → Versión: nueva** (la URL se mantiene).
 
+## Pulsera (Mi Fitness → Salud → Atajo → Desde 100)
+Atajo que hace `POST` a la URL del script con un cuerpo JSON (todos los campos de tipo Texto):
+
+| Campo | Valor |
+|---|---|
+| `token` | tu `APP_TOKEN` |
+| `mode` | `band_push` |
+| `steps`, `steps_d` | Valor y Fecha de inicio de las muestras de Pasos (fuente Mi Fitness, últimos 2 días) |
+| `sleep_v`, `sleep_s`, `sleep_e` | Valor, Fecha de inicio y Fecha de fin de las muestras de Sueño (fuente Mi Fitness, últimos 2 días) |
+| `hr` | Valor de las muestras de Frecuencia cardiaca (fuente Mi Fitness, último día) |
+
+Las fechas deben ir en formato **ISO 8601 con hora**. El script guarda los últimos 21 días y la app los recoge al abrirse.
+
 ## Privacidad
 Con la IA activada, las fotos de comida y tus preguntas salen del teléfono hacia tu script y la IA que responda. Las fotos corporales de *Mi transformación* nunca se envían.
 

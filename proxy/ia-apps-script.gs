@@ -72,7 +72,8 @@ function doPost(e) {
     const body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     if (body.token !== P.getProperty('APP_TOKEN')) return out({ error: 'no_autorizado' });
     if (body.mode === 'scale_push') return out(scalePush(P, body));
-    if (body.mode === 'scale_pull') return out({ ok: true, items: scaleList(P), tmb: scaleNum(P.getProperty('TMB')) });
+    if (body.mode === 'band_push') return out(bandPush(P, body));
+    if (body.mode === 'scale_pull') return out({ ok: true, items: scaleList(P), tmb: scaleNum(P.getProperty('TMB')), band: bandAll(P) });
 
     const job = buildJob(body);
     if (job.error) return out(job);
@@ -130,6 +131,69 @@ function scalePush(P, b) {
   L.push(item);
   P.setProperty('SCALE', JSON.stringify(L.slice(-40)));
   return { ok: true, guardado: item };
+}
+
+/* ---------- Pulsera (Mi Fitness → Salud → Atajo → aquí → app) ----------
+   El atajo manda listas de texto, una muestra por línea:
+   steps/steps_d (valor y fecha), sleep_v/sleep_s/sleep_e (fase, inicio, fin), hr (pulsaciones). */
+function bandAll(P) { try { return JSON.parse(P.getProperty('BAND') || '{}'); } catch (e) { return {}; } }
+function bandLines(v) { return (Array.isArray(v) ? v : String(v === null || v === undefined ? '' : v).split(/\r?\n/)).map(function (x) { return String(x).trim(); }).filter(String); }
+function bandInt(v) { // "8.432", "8,432", "8 432 count", "8432.0"
+  const m = String(v).match(/\d[\d.,\s\u00a0\u202f]*/); if (!m) return null;
+  const t = m[0].trim().replace(/[.,]$/, '');
+  return /^\d{1,3}([.,\s\u00a0\u202f]\d{3})+$/.test(t) ? parseInt(t.replace(/\D/g, ''), 10) : Math.round(parseFloat(t.replace(',', '.')));
+}
+function bandDate(v) { // solo ISO 8601 → {ms, day, h} en la hora local que trae el texto
+  const m = String(v).match(/^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?\s*(Z|[+-]\d{2}:?\d{2})?)?/);
+  if (!m) return null;
+  const local = Date.parse(m[1] + 'T' + (m[2] || '12') + ':' + (m[3] || '00') + ':' + (m[4] || '00') + 'Z');
+  return isNaN(local) ? null : { ms: local, day: m[1], h: +(m[2] || 12) };
+}
+function bandMin(list) { // minutos sin contar dos veces lo que se solapa
+  let tot = 0, fin = 0;
+  list.sort(function (a, b) { return a[0] - b[0]; }).forEach(function (x) { const i = Math.max(x[0], fin); if (x[1] > i) { tot += x[1] - i; fin = x[1]; } });
+  return Math.round(tot / 60000);
+}
+function bandPush(P, b) {
+  const all = bandAll(P), day = function (d) { return all[d] || (all[d] = {}); }, avisos = [], guardado = {};
+  // Pasos: suma por día; nunca baja un total ya guardado (la primera fecha de la lista puede venir incompleta)
+  const sv = bandLines(b.steps), sd = bandLines(b.steps_d), sum = {};
+  if (sv.length !== sd.length) avisos.push('pasos: ' + sv.length + ' valores y ' + sd.length + ' fechas');
+  else sv.forEach(function (v, i) { const n = bandInt(v), d = bandDate(sd[i]); if (!d) { if (!i) avisos.push('la fecha de los pasos no está en ISO 8601'); return; } if (n !== null) sum[d.day] = (sum[d.day] || 0) + n; });
+  Object.keys(sum).forEach(function (d) { if (sum[d] > 0 && sum[d] < 100000) { day(d).steps = Math.max(all[d].steps || 0, sum[d]); guardado.pasos = all[d].steps; } });
+  // Sueño: cada tramo va al día en que te despiertas (lo que termina después de las 18:00 cuenta para mañana)
+  const v = bandLines(b.sleep_v), a = bandLines(b.sleep_s), z = bandLines(b.sleep_e), N = {};
+  if (v.length !== a.length || v.length !== z.length) avisos.push('sueño: ' + v.length + ' fases, ' + a.length + ' inicios y ' + z.length + ' finales');
+  else v.forEach(function (f, i) {
+    const x = bandDate(a[i]), y = bandDate(z[i]);
+    if (!x || !y) { if (!i) avisos.push('las fechas del sueño no están en ISO 8601'); return; }
+    if (y.ms <= x.ms || y.ms - x.ms > 16 * 36e5) return;
+    const k = /awake|despiert|vigilia/i.test(f) ? 'awake' : /in ?bed|en (la )?cama/i.test(f) ? null : /deep|profund/i.test(f) ? 'deep' : /rem/i.test(f) ? 'rem' : /core|light|liger|esencial|básic|principal/i.test(f) ? 'core' : 'otro';
+    if (!k) return;
+    const d = y.h >= 18 ? new Date(Date.parse(y.day + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10) : y.day;
+    const n = N[d] || (N[d] = { all: [], deep: [], rem: [], core: [], awake: [], otro: [] });
+    n[k].push([x.ms, y.ms]); if (k !== 'awake') n.all.push([x.ms, y.ms]);
+  });
+  const hrs = bandLines(b.hr).map(bandInt).filter(function (n) { return n >= 30 && n <= 220; }).sort(function (x, y) { return x - y; });
+  let ult = null;
+  Object.keys(N).sort().forEach(function (d) {
+    const n = N[d]; if (!n.all.length) return;
+    const t = bandMin(n.all.slice()), prev = all[d] && all[d].sleep;
+    if (t < 20) return;
+    ult = d;
+    if (prev && prev.t > t) return; // ya teníamos la noche más completa
+    const hm = function (ms) { return new Date(ms).toISOString().slice(11, 16); };
+    day(d).sleep = { t: t, deep: bandMin(n.deep), rem: bandMin(n.rem), core: bandMin(n.core), awake: bandMin(n.awake),
+      s: hm(Math.min.apply(null, n.all.map(function (q) { return q[0]; }))), e: hm(Math.max.apply(null, n.all.map(function (q) { return q[1]; }))) };
+  });
+  // Pulso en reposo aproximado: percentil 10 de las últimas 24 h, solo si hubo sueño registrado
+  if (ult) { guardado.sueno_min = all[ult].sleep.t; if (hrs.length >= 20) { day(ult).hr = hrs[Math.floor(hrs.length * 0.1)]; guardado.pulso_reposo = all[ult].hr; } }
+  const keep = {}; Object.keys(all).filter(function (d) { return Object.keys(all[d]).length; }).sort().slice(-21).forEach(function (d) { keep[d] = all[d]; });
+  P.setProperty('BAND', JSON.stringify(keep));
+  const r = { ok: Object.keys(guardado).length > 0, guardado: guardado };
+  if (avisos.length) r.avisos = avisos;
+  if (!r.ok) r.error = 'sin_datos';
+  return r;
 }
 
 function doGet() { return out({ ok: true, servicio: 'desde100-ia' }); }
